@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wax Squishies</title>
+<title>Happy Squish</title>
 
 <!--
   PRIVACY RULE (called a "Content Security Policy").
@@ -31,7 +31,9 @@
   body {
     --panel: clamp(210px, 26vw, 300px);   /* how wide the panel is */
     --gap: 24px;
-    --extras: 215px;                      /* height of the title, message and buttons */
+    --extras: 262px;                      /* height of the title, message and buttons */
+    --ink: #5a1f2e;                       /* dark berry, for all the text */
+    --cream: #fff7fa;
     margin: 0;
     height: 100vh;
     height: 100dvh;
@@ -39,12 +41,21 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    background: #ffe3e8;
-    color: #5a1f2e;
+    background: linear-gradient(160deg, #ffe6ef, #f1e8ff 38%, #e4faf1 70%, #fffae0) fixed;
+    color: var(--ink);
     font-family: ui-rounded, "Arial Rounded MT Bold", "Nunito", system-ui, sans-serif;
   }
 
-  h1 { margin: 0; font-size: clamp(1.6rem, 4vw, 2rem); line-height: 1.1; text-align: center; }
+  header { text-align: center; }
+  h1 { margin: 0; line-height: 0; }
+  h1 svg { height: 62px; max-width: 100%; }
+  h1 path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .edge  { stroke: #9c2a50; stroke-width: 29; transform: translateY(3px); }
+  .candy { stroke-width: 20; }
+  .candy .small-s { stroke-width: 15; }
+  /* The dashes make a short shiny mark at the start of each line. */
+  .gloss { stroke: white; stroke-width: 5; stroke-dasharray: 13 999; opacity: 0.9; transform: translate(-3px, -3px); }
+  #tagline { font-size: 1.05rem; line-height: 1.3; letter-spacing: 0.02em; }
   h2 { margin: 0; font-size: 1.3rem; line-height: 1.2; }
   p  { margin: 0; line-height: 1.45; }
 
@@ -72,7 +83,8 @@
     position: relative;
     border-radius: 24px;
     overflow: hidden;
-    background: #fff6ee;
+    background: var(--cream);
+    box-shadow: 0 0 0 5px white, 0 0 0 9px #ffb3cc, 0 10px 22px rgb(156 42 80 / 0.22);
   }
 
   /* object-fit: cover fills the stage without stretching, and crops the edges.
@@ -95,25 +107,56 @@
     gap: 10px;
     text-align: center;
   }
-  #message { font-size: 1.1rem; }
+  /* A pale plate behind the words, so they are easy to read over the syrup */
+  #message, small, #tagline {
+    padding: 2px 14px;
+    border-radius: 999px;
+    background: rgb(255 250 252 / 0.82);
+  }
+  #tagline { width: fit-content; margin: 2px auto 0; }
+  #message { border-radius: 18px; font-size: 1.1rem; }
   #buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
   small    { font-size: 0.9rem; }
 
+  /* Shiny candy buttons. --top, --bottom and --side are the candy's colours. */
   button {
-    padding: 14px 28px;
-    border: 3px solid #b3224a;
+    --top: #ffc6d9; --bottom: #ff86ad; --side: #cf4c7a;
+    position: relative;
+    isolation: isolate;
+    padding: 13px 28px;
+    border: 0;
     border-radius: 999px;
-    background: #b3224a;
-    color: white;
+    background: linear-gradient(var(--top), var(--bottom));
+    box-shadow: inset 0 -3px 5px rgb(255 255 255 / 0.45), 0 5px 0 var(--side), 0 9px 14px rgb(90 31 46 / 0.22);
+    color: var(--ink);
     font: inherit;
     font-size: 1.1rem;
     cursor: pointer;
+    transition: transform 0.16s ease-out, box-shadow 0.16s ease-out;
   }
-  button:hover { background: #961a3c; border-color: #961a3c; }
-  button:focus-visible { outline: 4px solid #5a1f2e; outline-offset: 3px; }
-  button:disabled { background: #8a5a66; border-color: #8a5a66; cursor: wait; }
-  #mute { background: transparent; color: #961a3c; }
-  #mute:hover { background: #ffd0d9; }
+  /* The white shine along the top */
+  button::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 4px 14px auto;
+    height: 38%;
+    border-radius: 999px;
+    background: linear-gradient(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.15));
+  }
+  button:hover { --top: #ffd5e3; }
+  /* Pressing pushes the candy down onto its shadow. */
+  button:active {
+    transform: translateY(4px) scale(0.985);
+    box-shadow: inset 0 -3px 5px rgb(255 255 255 / 0.45), 0 1px 0 var(--side), 0 2px 5px rgb(90 31 46 / 0.25);
+    transition-duration: 0.05s;
+  }
+  button:focus-visible { outline: 4px solid var(--ink); outline-offset: 4px; }
+  #button { --top: #c9f7e4; --bottom: #7fdfb9; --side: #379a76; }
+  #button:hover { --top: #dcfbee; }
+  #mute { --top: #e9dcff; --bottom: #c3a5fa; --side: #7f5cc4; }
+  #mute:hover { --top: #f3ebff; }
+  button:disabled { filter: saturate(0.35); cursor: wait; }
 
   /* The "Pick your squishy" panel */
   #panel {
@@ -124,7 +167,10 @@
     gap: 16px;
     padding: 20px;
     border-radius: 24px;
-    background: #fff6ee;
+    background: var(--cream);
+    /* A white rim, a lilac candy edge, and a shiny inside */
+    box-shadow: 0 0 0 5px white, 0 0 0 9px #cdb5fb, 0 10px 22px rgb(90 50 140 / 0.2),
+                inset 0 -8px 16px #f3dcff, inset 0 6px 10px white;
   }
   #reset { flex: none; width: 100%; padding: 18px; font-size: 1.35rem; }
 
@@ -141,8 +187,8 @@
     /* A soft shadow at the top or bottom when there is more to scroll to.
        The first two layers are covers that hide it when you reach the end. */
     background:
-      linear-gradient(#fff6ee 40%, transparent) top / 100% 36px no-repeat local,
-      linear-gradient(transparent, #fff6ee 60%) bottom / 100% 36px no-repeat local,
+      linear-gradient(var(--cream) 40%, transparent) top / 100% 36px no-repeat local,
+      linear-gradient(transparent, var(--cream) 60%) bottom / 100% 36px no-repeat local,
       linear-gradient(rgb(90 31 46 / 0.28), transparent) top / 100% 12px no-repeat scroll,
       linear-gradient(transparent, rgb(90 31 46 / 0.28)) bottom / 100% 12px no-repeat scroll;
   }
@@ -156,17 +202,95 @@
     border-radius: 18px;
     cursor: pointer;
   }
-  #choices label:hover { background: #ffe9e4; }
+  #choices label:hover { background: #fdeaff; }
   #choices canvas { width: 70px; height: 70px; flex: none; }
   /* The real radio button is invisible, but still works with a keyboard. */
   #choices input { position: absolute; opacity: 0; pointer-events: none; }
   /* The chosen squishy gets a border and a pink background. */
-  #choices label:has(input:checked) { border-color: #b3224a; background: #ffd0d9; }
+  #choices label:has(input:checked) {
+    border-color: #d1477a;
+    background: linear-gradient(#ffe3ec, #ffc0d5);
+    box-shadow: inset 0 3px 4px white;
+  }
   #choices label:has(input:focus-visible) { outline: 4px solid #5a1f2e; outline-offset: 2px; }
+
+  /* ---------- The candy world behind everything ----------
+     It only uses CSS "transform" animations. The browser can run those on the
+     graphics chip, away from the hand tracker, so they don't slow it down. */
+  #candyland {
+    position: fixed;
+    inset: 0;
+    z-index: -1;              /* always behind the webcam, panel and words */
+    overflow: hidden;
+    contain: strict;
+    pointer-events: none;
+  }
+
+  /* Syrup along the top edge of the screen */
+  .syrup { position: absolute; top: 0; left: 50%; width: max(100%, 1200px); translate: -50% 0; }
+
+  /* One long pour of syrup. It starts above the screen, slides all the way
+     down, and goes out of the bottom before it starts again. */
+  .pour {
+    position: absolute;
+    top: 0;
+    left: var(--x);
+    width: var(--w);
+    height: 85vh;
+    border-radius: 999px;
+    /* Shading across the pour: a bright stripe on the left makes it glossy. */
+    background: linear-gradient(90deg, var(--dark), var(--c) 14%, white 27%, white 33%, var(--c) 48%, var(--c) 72%, var(--dark));
+    transform: translateY(var(--still));
+    animation: pour var(--t) linear var(--d) infinite;
+  }
+  .pour::after {              /* the fat drop at the end */
+    content: "";
+    position: absolute;
+    left: -16%;
+    bottom: -8px;
+    width: 132%;
+    aspect-ratio: 0.86;
+    border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+    background:
+      radial-gradient(ellipse 13% 20% at 32% 45%, white 60%, transparent),
+      radial-gradient(circle at 42% 45%, var(--c) 45%, var(--dark));
+  }
+  @keyframes pour {
+    from { transform: translateY(-112%); }
+    to   { transform: translateY(125%); }
+  }
+  .pink  { --c: #ffc9db; --dark: #ffb0ca; }
+  .mint  { --c: #c5f4e1; --dark: #a5e8cd; }
+  .lemon { --c: #fff0b3; --dark: #ffe38a; }
+  .lilac { --c: #e2d4ff; --dark: #cfbafc; }
+
+  /* Sweets that float gently */
+  .sweet {
+    position: absolute;
+    left: var(--x);
+    top: var(--y);
+    width: var(--w);
+    opacity: 0.85;
+    animation: float var(--t) ease-in-out var(--d) infinite alternate;
+  }
+  @keyframes float {
+    from { transform: translateY(-14px) rotate(-9deg); }
+    to   { transform: translateY(16px) rotate(11deg); }
+  }
+
+  /* On a slow computer, the background rests so the hand tracker gets all the power. */
+  #candyland.resting * { animation-play-state: paused; }
+
+  /* Some people feel ill when things move. If their device asks for less
+     motion, the background keeps still. */
+  @media (prefers-reduced-motion: reduce) {
+    .pour, .sweet { animation: none; }
+    button { transition: none; }
+  }
 
   /* Medium windows: long messages need two lines, so save room for them. */
   @media (max-width: 1100px) {
-    body { --extras: 240px; }
+    body { --extras: 288px; }
     #message { min-height: 2.9em; }
   }
 
@@ -176,17 +300,23 @@
     #choices canvas { width: 50px; height: 50px; }
   }
   @media (max-height: 700px) and (orientation: landscape) {
-    #panel { padding: 16px 20px; gap: 10px; }
+    body { --extras: 238px; padding-block: 10px; gap: 8px; }
+    h1 svg { height: 50px; }
+    #tagline { font-size: 0.95rem; margin-top: 0; }
+    #controls { gap: 7px; }
+    #panel { padding: 14px 20px; gap: 8px; }
     #choices { gap: 2px; }
     #choices label { padding-block: 2px; }
     #choices canvas { width: 40px; height: 40px; }
-    #reset { padding: 12px; }
+    #reset { padding: 10px; }
   }
 
   /* Short screens, like a phone on its side: squeeze everything up. */
   @media (max-height: 560px) and (orientation: landscape) {
     body { --extras: 130px; --gap: 14px; padding: 8px 14px; gap: 6px; }
-    h1 { font-size: 1.1rem; }
+    header { display: flex; justify-content: center; align-items: center; gap: 10px; }
+    h1 svg { height: 30px; }
+    #tagline { margin: 0; font-size: 0.85rem; }
     h2 { font-size: 1.1rem; }
     main { row-gap: 8px; }
     button, #reset { padding: 8px 18px; font-size: 1rem; }
@@ -219,19 +349,21 @@
       line-height: 1.2;
     }
 
+    h1 svg { height: 70px; }
+    .pour:nth-of-type(even) { display: none; }   /* less busy on a small screen */
     body::after {             /* the bar behind the two buttons */
       content: "";
       position: fixed;
       inset: auto 0 0;
-      height: 84px;
-      background: #ffe3e8;
-      border-top: 2px solid #f3b6c3;
+      height: 88px;
+      background: #fff0f6;
+      border-top: 3px solid #ffb3cc;
     }
     #mute, #reset {
       position: fixed;
       z-index: 1;
-      bottom: 12px;
-      height: 60px;
+      bottom: 16px;
+      height: 58px;
       padding: 0 8px;
       width: calc(50% - 22px);
     }
@@ -242,7 +374,119 @@
 </head>
 
 <body>
-  <h1>Wax Squishies</h1>
+  <!-- The candy world. It is only decoration, so screen readers skip it. -->
+  <div id="candyland" aria-hidden="true">
+    <!-- Each sweet is drawn once here, then placed with "use" below. -->
+    <svg width="0" height="0" style="position:absolute">
+      <symbol id="wrapped" viewBox="0 0 120 60">
+        <path d="M34 30 4 8q8 22 0 44zM86 30l30-22q-8 22 0 44z" fill="#ffd9e6" stroke="#ff9fbf" stroke-width="3" stroke-linejoin="round"/>
+        <circle cx="60" cy="30" r="27" fill="#ffb3cc"/>
+        <path d="M45 8q14 22 0 44M61 3q15 27 0 54M76 9q11 21 0 42" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".75"/>
+        <ellipse cx="47" cy="17" rx="9" ry="5" fill="#fff" transform="rotate(-35 47 17)"/>
+      </symbol>
+      <symbol id="lollipop" viewBox="0 0 80 140">
+        <path d="M40 60V134" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+        <circle cx="40" cy="40" r="37" fill="#cdb5fb"/>
+        <path d="M40 40c0-7 11-6 11 2 0 12-22 13-23-2-1-19 34-20 35 2 1 27-46 28-47-1" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".85"/>
+        <ellipse cx="22" cy="18" rx="9" ry="5" fill="#fff" transform="rotate(-42 22 18)"/>
+      </symbol>
+      <symbol id="gumdrop" viewBox="0 0 80 76">
+        <path d="M8 62C8 30 18 6 40 6s32 24 32 56c0 14-64 14-64 0z" fill="#9fe8cc"/>
+        <path d="M8 62c0 14 64 14 64 0 0-6-64-6-64 0z" fill="#7fdab8"/>
+        <path d="M22 44c1-12 5-21 11-26" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="heart" viewBox="0 0 80 72">
+        <path d="M40 66C10 46 4 32 6 21 9 5 31 2 40 18 49 2 71 5 74 21c2 11-4 25-34 45z" fill="#ffdf7e"/>
+        <path d="M17 27c0-7 4-11 9-12" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+      </symbol>
+    </svg>
+
+    <!-- The pours: place, width, seconds to slide down, and where in the loop to start -->
+    <i class="pour lemon" style="--x:1%;--w:46px;--t:31s;--d:-6s;--still:-52%"></i>
+    <i class="pour lilac" style="--x:5.5%;--w:30px;--t:24s;--d:-15s;--still:-20%"></i>
+    <i class="pour mint" style="--x:11%;--w:38px;--t:36s;--d:-27s;--still:-68%"></i>
+    <i class="pour pink" style="--x:19%;--w:28px;--t:28s;--d:-3s;--still:-75%"></i>
+    <i class="pour lilac" style="--x:29%;--w:40px;--t:38s;--d:-20s;--still:-60%"></i>
+    <i class="pour mint" style="--x:41%;--w:26px;--t:30s;--d:-9s;--still:-80%"></i>
+    <i class="pour lemon" style="--x:54%;--w:34px;--t:35s;--d:-30s;--still:-72%"></i>
+    <i class="pour pink" style="--x:66%;--w:42px;--t:33s;--d:-14s;--still:-58%"></i>
+    <i class="pour mint" style="--x:77%;--w:30px;--t:27s;--d:-22s;--still:-78%"></i>
+    <i class="pour lilac" style="--x:86%;--w:36px;--t:37s;--d:-5s;--still:-50%"></i>
+    <i class="pour pink" style="--x:92%;--w:28px;--t:25s;--d:-17s;--still:-25%"></i>
+    <i class="pour lemon" style="--x:96%;--w:44px;--t:32s;--d:-25s;--still:-62%"></i>
+
+    <svg class="sweet" viewBox="0 0 120 60" style="--x:7%;--y:5%;--w:88px;--t:13s;--d:-4s"><use href="#wrapped"/></svg>
+    <svg class="sweet" viewBox="0 0 80 140" style="--x:89%;--y:4%;--w:52px;--t:16s;--d:-9s"><use href="#lollipop"/></svg>
+    <svg class="sweet" viewBox="0 0 80 76" style="--x:23%;--y:2%;--w:44px;--t:14s;--d:-2s"><use href="#gumdrop"/></svg>
+    <svg class="sweet" viewBox="0 0 80 72" style="--x:73%;--y:3%;--w:44px;--t:12s;--d:-7s"><use href="#heart"/></svg>
+    <svg class="sweet" viewBox="0 0 80 76" style="--x:4%;--y:86%;--w:56px;--t:15s;--d:-11s"><use href="#gumdrop"/></svg>
+    <svg class="sweet" viewBox="0 0 80 72" style="--x:17%;--y:90%;--w:42px;--t:13s;--d:-6s"><use href="#heart"/></svg>
+    <svg class="sweet" viewBox="0 0 120 60" style="--x:85%;--y:88%;--w:92px;--t:17s;--d:-3s"><use href="#wrapped"/></svg>
+    <svg class="sweet" viewBox="0 0 80 140" style="--x:74%;--y:84%;--w:44px;--t:14s;--d:-10s"><use href="#lollipop"/></svg>
+
+    <!-- Glossy syrup along the top edge -->
+    <svg class="syrup" viewBox="0 0 1200 90">
+      <path d="M0 0H1200V24C1173 24 1180 63 1133 63S1093 24 1067 24C1040 24 1047 70 1000 70S960 24 933 24C907 24 913 30 867 30S827 24 800 24C773 24 780 76 733 76S693 24 667 24C640 24 647 54 600 54S560 24 533 24C507 24 513 38 467 38S427 24 400 24C373 24 380 82 333 82S293 24 267 24C240 24 247 39 200 39S160 24 133 24C107 24 113 52 67 52S27 24 0 24Z" fill="#dccbff"/>
+      <path d="M0 0H1200V13C1182 13 1186 51 1154 51S1126 13 1108 13C1089 13 1094 42 1062 42S1034 13 1015 13C997 13 1002 21 969 21S942 13 923 13C905 13 909 58 877 58S849 13 831 13C812 13 817 30 785 30S757 13 738 13C720 13 725 30 692 30S665 13 646 13C628 13 632 58 600 58S572 13 554 13C535 13 540 20 508 20S480 13 462 13C443 13 448 43 415 43S388 13 369 13C351 13 355 51 323 51S295 13 277 13C258 13 263 18 231 18S203 13 185 13C166 13 171 54 138 54S111 13 92 13C74 13 78 39 46 39S18 13 0 13Z" fill="#ffc2d7"/>
+      <path d="M30 19q2 9 9 12M123 23q2 14 9 18M215 14q2 2 9 2M307 22q2 13 9 17M400 20q2 10 9 13M492 15q2 3 9 3M584 24q2 16 9 20M677 17q2 6 9 8M769 17q2 6 9 7M861 24q2 16 9 20M954 15q2 3 9 3M1046 20q2 10 9 13M1138 22q2 13 9 17" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+    </svg>
+  </div>
+
+  <header>
+    <!-- The title is drawn with fat, round lines, so it looks the same on every
+         device without downloading a font. Three copies are stacked up:
+         a dark edge, the candy colour, and a white shine. -->
+    <h1>
+      <svg viewBox="0 0 800 146" role="img" aria-label="Happy Squish">
+        <defs>
+          <linearGradient id="letter-pink" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="28" y2="118"><stop stop-color="#ffd3e2"/><stop offset="1" stop-color="#ff7fa9"/></linearGradient>
+          <linearGradient id="letter-mint" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="28" y2="118"><stop stop-color="#d3fbea"/><stop offset="1" stop-color="#62d6ab"/></linearGradient>
+          <linearGradient id="letter-lemon" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="28" y2="118"><stop stop-color="#fff6c4"/><stop offset="1" stop-color="#ffcf4a"/></linearGradient>
+          <linearGradient id="letter-lilac" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="28" y2="118"><stop stop-color="#ecdfff"/><stop offset="1" stop-color="#b18cf5"/></linearGradient>
+        </defs>
+        <g class="edge">
+          <path transform="translate(24 0)" d="M0 32V98M42 32V98M0 65H42"/>
+          <path transform="translate(101 0)" d="M37 62V98M37 80a18.5 18 0 1 1-37 0a18.5 18 0 1 1 37 0"/>
+          <path transform="translate(173 0)" d="M0 62V124M0 80a18.5 18 0 1 1 37 0a18.5 18 0 1 1-37 0"/>
+          <path transform="translate(245 0)" d="M0 62V124M0 80a18.5 18 0 1 1 37 0a18.5 18 0 1 1-37 0"/>
+          <path transform="translate(317 0)" d="M0 62V79a18 18 0 0 0 36 0V62M36 79V108a17 17 0 0 1-31 9"/>
+          <path transform="translate(414 0)" d="M42 45C36 28 4 28 4 47C4 68 45 60 45 82C45 104 6 103 1 86"/>
+          <path transform="translate(494 0)" d="M37 62V124M37 80a18.5 18 0 1 1-37 0a18.5 18 0 1 1 37 0"/>
+          <path transform="translate(566 0)" d="M0 62V80a18 18 0 0 0 36 0V62M36 80V98"/>
+          <path transform="translate(637 0)" d="M0 63V98M0 38h.1"/>
+          <path class="small-s" transform="translate(672 0)" d="M33 67C28 54 2 55 3 68C4 81 34 77 34 91C34 105 5 105 0 93"/>
+          <path transform="translate(740 0)" d="M0 32V98M0 80a18 18 0 0 1 36 0V98"/>
+        </g>
+        <g class="candy">
+          <path transform="translate(24 0)" stroke="url(#letter-pink)" d="M0 32V98M42 32V98M0 65H42"/>
+          <path transform="translate(101 0)" stroke="url(#letter-mint)" d="M37 62V98M37 80a18.5 18 0 1 1-37 0a18.5 18 0 1 1 37 0"/>
+          <path transform="translate(173 0)" stroke="url(#letter-lemon)" d="M0 62V124M0 80a18.5 18 0 1 1 37 0a18.5 18 0 1 1-37 0"/>
+          <path transform="translate(245 0)" stroke="url(#letter-lilac)" d="M0 62V124M0 80a18.5 18 0 1 1 37 0a18.5 18 0 1 1-37 0"/>
+          <path transform="translate(317 0)" stroke="url(#letter-pink)" d="M0 62V79a18 18 0 0 0 36 0V62M36 79V108a17 17 0 0 1-31 9"/>
+          <path transform="translate(414 0)" stroke="url(#letter-mint)" d="M42 45C36 28 4 28 4 47C4 68 45 60 45 82C45 104 6 103 1 86"/>
+          <path transform="translate(494 0)" stroke="url(#letter-lemon)" d="M37 62V124M37 80a18.5 18 0 1 1-37 0a18.5 18 0 1 1 37 0"/>
+          <path transform="translate(566 0)" stroke="url(#letter-lilac)" d="M0 62V80a18 18 0 0 0 36 0V62M36 80V98"/>
+          <path transform="translate(637 0)" stroke="url(#letter-pink)" d="M0 63V98M0 38h.1"/>
+          <path class="small-s" transform="translate(672 0)" stroke="url(#letter-mint)" d="M33 67C28 54 2 55 3 68C4 81 34 77 34 91C34 105 5 105 0 93"/>
+          <path transform="translate(740 0)" stroke="url(#letter-lemon)" d="M0 32V98M0 80a18 18 0 0 1 36 0V98"/>
+        </g>
+        <g class="gloss">
+          <path transform="translate(24 0)" d="M0 32V98M42 32V98M0 65H42"/>
+          <path transform="translate(101 0)" d="M37 62V98M37 80a18.5 18 0 1 1-37 0a18.5 18 0 1 1 37 0"/>
+          <path transform="translate(173 0)" d="M0 62V124M0 80a18.5 18 0 1 1 37 0a18.5 18 0 1 1-37 0"/>
+          <path transform="translate(245 0)" d="M0 62V124M0 80a18.5 18 0 1 1 37 0a18.5 18 0 1 1-37 0"/>
+          <path transform="translate(317 0)" d="M0 62V79a18 18 0 0 0 36 0V62M36 79V108a17 17 0 0 1-31 9"/>
+          <path transform="translate(414 0)" d="M42 45C36 28 4 28 4 47C4 68 45 60 45 82C45 104 6 103 1 86"/>
+          <path transform="translate(494 0)" d="M37 62V124M37 80a18.5 18 0 1 1-37 0a18.5 18 0 1 1 37 0"/>
+          <path transform="translate(566 0)" d="M0 62V80a18 18 0 0 0 36 0V62M36 80V98"/>
+          <path transform="translate(637 0)" d="M0 63V98M0 38h.1"/>
+          <path class="small-s" transform="translate(672 0)" d="M33 67C28 54 2 55 3 68C4 81 34 77 34 91C34 105 5 105 0 93"/>
+          <path transform="translate(740 0)" d="M0 32V98M0 80a18 18 0 0 1 36 0V98"/>
+        </g>
+      </svg>
+    </h1>
+    <p id="tagline">squeeze your stress away</p>
+  </header>
 
   <main>
     <div id="stage">
@@ -280,7 +524,8 @@ const RISE_TIME    = 2.5;   // seconds it takes to rise back up
 const FOLLOW       = 30;    // how quickly it chases your hand
 const STEADY       = 0.9;   // smaller = steadier when your hand is still
 const KEEP_UP      = 3;     // bigger = keeps up better when your hand moves
-const LOUDNESS     = 0.8;   // crunch volume, from 0 to 1
+const LOUDNESS     = 0.8;   // volume of all sounds, from 0 to 1
+const POUR_TIME    = 1.5;   // seconds for new wax to pour on and set
 
 // How much wax is gone after 0, 1, 2, 3, 4 and 5 squeezes (1 = all of it).
 // Make the list longer if you want the wax to last for more squeezes.
@@ -314,7 +559,14 @@ let handWasOpen = false;   // a squeeze only counts after an open hand
 
 let chosen;                // the squishy you picked
 let wax;                   // its wax shell
-let crumbs = [];           // bits of wax that are falling
+let shards = [];           // broken pieces of wax, falling or in the pile
+let frameTime = 16;        // average milliseconds per frame
+let startedAt = 0;
+let squeezeSpeed = 0;      // how fast your hand is closing
+let view = { left: 0, right: 1280, bottom: 720, top: 0 };   // the part of the video you can see
+
+// Does this device ask for less movement?
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
 // Where the squishy is, and how it is tilted.
 // "facing" and "up" are 3D arrows.
@@ -409,7 +661,8 @@ async function start() {
   button.textContent = "Stop";
   button.disabled = false;
   handWasOpen = false;
-  lastHandTime = lastFrameTime = performance.now();
+  frameTime = 16;
+  startedAt = lastHandTime = lastFrameTime = performance.now();
   say("Hold up your open hand.");
   requestAnimationFrame(everyFrame);
 }
@@ -418,10 +671,14 @@ function stop(text = "Camera is off. Press Start to play again.") {
   stream?.getTracks().forEach(track => track.stop());   // really turns the camera off
   stream = null;
   hand = steady = null;
+  quietFoam();
+  find("candyland").classList.remove("resting");
   video.srcObject = null;
   lastVideoTime = -1;
-  crumbs = [];
+  shards = [];
+  wax.pour = 1;
   restInMiddle();
+  measureView();
   drawEverything();
   button.textContent = "Start";
   button.disabled = false;
@@ -462,6 +719,10 @@ function everyFrame(now) {
 
   // Seconds since the last frame (limited, in case the tab was asleep)
   const seconds = clamp((now - lastFrameTime) / 1000, 0, 0.2);
+
+  // Below about 24 frames a second? Then stop the background moving.
+  frameTime = blend(frameTime, seconds * 1000, 0.04);
+  if (frameTime > 42 && now - startedAt > 3000) find("candyland").classList.add("resting");
   lastFrameTime = now;
 
   // Keep the drawing the same shape as the video (phones can rotate).
@@ -469,6 +730,7 @@ function everyFrame(now) {
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     stage.style.setProperty("--shape", video.videoWidth / video.videoHeight);
+    measureView();
   }
 
   // Look for a hand in each new video picture. This happens on your device.
@@ -478,7 +740,10 @@ function everyFrame(now) {
     try {
       const result = handTracker.detectForVideo(video, performance.now());
       if (result.landmarks.length) {
+        const before = hand ? hand.closed : 0;
         hand = measureHand(steadyPoints(result.landmarks[0], gap));
+        // A fast, hard squeeze closes your hand quicker than a gentle one.
+        squeezeSpeed = Math.max((hand.closed - before) / Math.max(gap, 0.01), squeezeSpeed * 0.6);
         lastHandTime = now;
       } else if (now - lastHandTime > 250) {
         hand = steady = null;   // really gone, not just a blink
@@ -494,9 +759,10 @@ function everyFrame(now) {
   // One squeeze = an open hand that then closes.
   if (hand) {
     if (hand.closed < 0.35) handWasOpen = true;
+    if (wax.pour < 1) handWasOpen = false;     // wait for the wax to set
     if (hand.closed > 0.6 && handWasOpen) {
       handWasOpen = false;
-      crackWax();
+      crackWax(clamp((squeezeSpeed - 1) / 6, 0, 1));
     }
     say(hint());
   } else if (now - lastHandTime > 900) {
@@ -504,7 +770,8 @@ function everyFrame(now) {
   }
 
   moveSquishy(seconds);
-  moveCrumbs(seconds);
+  pourWax(seconds);
+  moveShards(seconds);
   drawEverything();
   requestAnimationFrame(everyFrame);
 }
@@ -512,6 +779,7 @@ function everyFrame(now) {
 function hint() {
   const left = WAX_GONE.length - 1 - wax.squeezes;
   const isClosed = hand.closed > 0.6;
+  if (wax.pour < 1) return "Pouring fresh wax...";
   if (left === 0) {
     return isClosed ? "Squish! Now open your hand."
                     : "All the wax is gone! Keep squishing, or press Reset for new wax.";
@@ -594,7 +862,7 @@ function measureHand(p) {
 }
 
 /* ============================================================
-   7. MOVING THE SQUISHY AND THE CRUMBS
+   7. MOVING THE SQUISHY AND THE BROKEN WAX
    ============================================================ */
 function moveSquishy(seconds) {
   if (hand) {
@@ -610,7 +878,17 @@ function moveSquishy(seconds) {
   // Fade in when there is a hand, and fade out when there isn't.
   pose.visible = clamp(pose.visible + (hand ? 6 : -4) * seconds, 0, 1);
 
-  squashLikeFoam(hand ? hand.closed * softness() : 0, seconds);
+  const before = pose.squash;
+  if (wax.pour < 1) {
+    // Fresh wax is going on, so ease back to the full shape under it.
+    pose.squash *= Math.exp(-seconds / 0.12);
+  } else {
+    squashLikeFoam(hand ? hand.closed * softness() : 0, seconds);
+  }
+  // Bare foam makes a soft sound whenever it changes shape.
+  if (wax.squeezes === WAX_GONE.length - 1 && seconds > 0) {
+    playFoam((pose.squash - before) / seconds);
+  }
 
   // While you press, the dents follow your fingers.
   // When you let go they stay put, and fade as the foam rises.
@@ -647,15 +925,77 @@ function squashLikeFoam(press, seconds) {
   if (pose.squash < 0.003) pose.squash = 0;
 }
 
-function moveCrumbs(seconds) {
-  for (const c of crumbs) {
-    c.speedY += c.gravity * seconds;     // gravity pulls them down faster and faster
-    c.x += c.speedX * seconds;
-    c.y += c.speedY * seconds;
-    c.turn += c.spin * seconds;
-    c.flip += c.spin * 1.3 * seconds;
+// Which part of the video can be seen? The edges are cropped to fill the
+// stage, and the pile of wax must land on the bottom edge that you can see.
+function measureView() {
+  const fit = Math.max(stage.clientWidth / canvas.width, stage.clientHeight / canvas.height) || 1;
+  const w = stage.clientWidth / fit / 2, h = stage.clientHeight / fit / 2;
+  view = { left: canvas.width / 2 - w, right: canvas.width / 2 + w,
+           top: canvas.height / 2 - h, bottom: canvas.height / 2 + h };
+  for (const c of shards) { c.asleep = false; c.touching = 0; }    // let the pile settle again
+}
+new ResizeObserver(() => {
+  measureView();
+  if (!stream) drawEverything();
+}).observe(stage);
+
+// Every shard acts like a ball, which is much quicker to work out than its
+// real shape. Once a shard stops moving it "sleeps" and costs almost nothing.
+function moveShards(seconds) {
+  if (!shards.length) return;
+  const steps = Math.ceil(seconds * 60);              // small steps, so none fall through
+  const dt = seconds / steps;
+  const gravity = (view.bottom - view.top) * 3;
+
+  for (let step = 0; step < steps; step++) {
+    for (const c of shards) {
+      if (c.asleep) continue;
+      c.speedY += gravity * dt;
+      c.x += c.speedX * dt;
+      c.y += c.speedY * dt;
+      c.turn += c.spin * dt;
+      c.flip += c.flipSpin * dt;
+      let hit = false;
+
+      // Pushed out of any shard it overlaps
+      for (const other of shards) {
+        if (other === c || (other.r < c.r * 0.5)) continue;   // tiny chips don't hold up big ones
+        const dx = c.x - other.x, dy = c.y - other.y;
+        const reach = c.r + other.r;
+        if (Math.abs(dx) > reach || Math.abs(dy) > reach) continue;
+        const gap = Math.hypot(dx, dy) || 1;
+        if (gap >= reach) continue;
+        if (!other.asleep && !other.touching) continue;       // both in mid-air: let them pass
+        const nx = dx / gap, ny = dy / gap;
+        c.x += nx * (reach - gap) * 0.5;
+        c.y += ny * (reach - gap) * 0.5;
+        const into = c.speedX * nx + c.speedY * ny;
+        if (into < 0) { c.speedX -= nx * into * 1.1; c.speedY -= ny * into * 1.1; }
+        hit = true;
+      }
+      // The floor and the two sides
+      if (c.y > view.bottom - c.r) {
+        c.y = view.bottom - c.r;
+        if (c.speedY > 0) c.speedY *= -0.22;
+        hit = true;
+      }
+      if (c.x < view.left + c.r)  { c.x = view.left + c.r;  c.speedX = Math.abs(c.speedX) * 0.3; }
+      if (c.x > view.right - c.r) { c.x = view.right - c.r; c.speedX = -Math.abs(c.speedX) * 0.3; }
+
+      if (hit || c.touching) {
+        c.touching += dt;
+        const slow = Math.exp(-7 * dt);
+        c.speedX *= slow; c.spin *= slow; c.flipSpin *= slow;
+        // Tip over until it lies at its resting tilt
+        const rest = Math.round((c.flip - c.tilt) / Math.PI) * Math.PI + c.tilt;
+        c.flip = blend(c.flip, rest, 1 - Math.exp(-6 * dt));
+        const still = Math.hypot(c.speedX, c.speedY) < gravity * 0.03;
+        if ((hit && still && c.touching > 0.5) || c.touching > 3) c.asleep = true;
+      }
+    }
   }
-  crumbs = crumbs.filter(c => c.y < canvas.height + c.size);   // forget the ones off screen
+  for (const c of shards) if (c.leaving) c.fade -= seconds * 4;
+  shards = shards.filter(c => c.fade > 0);
 }
 
 /* ============================================================
@@ -974,7 +1314,7 @@ function drawEverything() {
     drawWax();
     ctx.globalAlpha = 1;
   }
-  drawCrumbs();
+  drawShards();
 }
 
 /* ============================================================
@@ -982,9 +1322,9 @@ function drawEverything() {
    The shell is cut into jagged tiles, like a broken plate.
    Each squeeze removes some tiles and shows cracks around others.
    ============================================================ */
-const TILES = 34;
+const TILES = 24;
 
-function freshWax() {
+function freshWax(pour) {
   // Scatter the middles of the tiles, nicely spread out over the squishy.
   const { radius, hole, y: offset = 0 } = chosen.layers[0];
   const middles = [];
@@ -1017,7 +1357,8 @@ function freshWax() {
   for (const tile of tiles) {
     for (const edge of tile.edges) edge.points = edge.points.map(addHeight);
   }
-  wax = { tiles, squeezes: 0 };
+  // "pour" goes from 0 (just starting) to 1 (all set and hard).
+  wax = { tiles, squeezes: 0, pour };
 }
 
 // A tile is every spot that is nearer to its own middle than to any other.
@@ -1062,7 +1403,8 @@ function tileEdges(middles, i, wobble) {
   });
 }
 
-function crackWax() {
+// "strength" is how hard you squeezed, from 0 to 1.
+function crackWax(strength = 0.6) {
   if (wax.squeezes >= WAX_GONE.length - 1) return;   // no wax left
   const before = Math.round(WAX_GONE[wax.squeezes] * TILES);
   wax.squeezes++;
@@ -1070,24 +1412,68 @@ function crackWax() {
 
   const place = makePlacer(chosen, pose);
   for (const tile of wax.tiles.slice(before, after)) {
-    for (let i = 0; i < 6; i++) {
-      const x = tile.middle[0] + random(-0.07, 0.07);
-      const y = tile.middle[1] + random(-0.07, 0.07);
-      const [px, py] = place(x, y, surface(chosen, x, y));
-      const big = i < 3;                 // three chunks and three tiny bits
-      crumbs.push({
-        x: px, y: py,
-        size: pose.size * (big ? random(0.045, 0.085) : random(0.012, 0.03)),
-        speedX: pose.size * random(-1.1, 1.1),
-        speedY: pose.size * random(-1.8, 0.2),
-        gravity: pose.size * 6,
-        turn: random(0, 6), spin: random(-9, 9), flip: random(0, 6),
-        corners: Array.from({ length: 5 }, (_, k) => [k / 5 * Math.PI * 2 + random(-0.4, 0.4), random(0.55, 1)]),
-        colour: chosen.wax
-      });
+    snapOff(tile, place, strength);
+  }
+  playCrunch(strength);
+}
+
+// Turn one tile into a falling shard, with exactly the same shape and place.
+function snapOff(tile, place, strength) {
+  const [mx, my] = tile.middle;
+  const [cx, cy] = place(mx, my, surface(chosen, mx, my) + 0.035);
+  const corners = [];
+  for (const { points, neighbour } of tile.edges) {
+    // Tiles at the rim reach far outside the squishy. Trim them to its curved edge.
+    const [p, q] = [points[0], points.at(-1)];
+    const line = neighbour >= 0 ? points
+      : Array.from({ length: 9 }, (_, i) => [blend(p[0], q[0], i / 8), blend(p[1], q[1], i / 8)]);
+    for (const spot of line.slice(1)) {
+      const [x, y] = trimToSquishy(spot);
+      const [px, py] = place(x, y, surface(chosen, x, y) + 0.035);
+      corners.push([px - cx, py - cy]);
     }
   }
-  playCrunch(wax.squeezes / (WAX_GONE.length - 1));
+  const sideways = Math.sign(cx - pose.x) || 1;
+  addShard(cx, cy, corners, sideways, strength);
+
+  // A few little chips fly off too.
+  for (let i = 0; i < 2; i++) {
+    const r = pose.size * random(0.018, 0.035);
+    const chip = Array.from({ length: 6 }, (_, k) => {
+      const a = k / 6 * Math.PI * 2 + random(-0.3, 0.3), far = r * random(0.6, 1.1);
+      return [Math.cos(a) * far, Math.sin(a) * far];
+    });
+    addShard(cx + random(-r, r) * 3, cy + random(-r, r) * 3, chip, random(-1.5, 1.5), strength);
+  }
+}
+
+function trimToSquishy([x, y]) {
+  const { radius, hole, y: offset = 0 } = chosen.layers[0];
+  const r = Math.hypot(x, y - offset);
+  let a = Math.atan2(y - offset, x);
+  if (a < -Math.PI / 2) a += Math.PI * 2;
+  let trimmed = Math.min(r, radius(a, 1) + 0.035);
+  if (hole) trimmed = Math.max(trimmed, hole(a, 1) - 0.035);
+  return [Math.cos(a) * trimmed, Math.sin(a) * trimmed + offset];
+}
+
+function addShard(x, y, corners, sideways, strength) {
+  const far = Math.max(...corners.map(([cx, cy]) => Math.hypot(cx, cy)));
+  const kick = pose.size * (0.5 + strength);
+  shards.push({
+    x, y, far,
+    // Each corner is [x, y, depth]. The edges bend back, like a bit of eggshell.
+    corners: corners.map(([cx, cy]) => [cx, cy, -(cx * cx + cy * cy) / far * 0.45]),
+    thick: Math.min(pose.size * 0.045, far * 0.35),
+    r: far * 0.42,
+    speedX: sideways * kick * random(0.2, 0.9),
+    speedY: -kick * random(0.2, 1.2),
+    turn: 0, spin: random(-5, 5),              // spinning like a wheel
+    flip: 0, flipSpin: random(-8, 8),          // tumbling head over heels
+    tilt: random(0.35, 0.95) * (Math.random() < 0.5 ? -1 : 1),
+    touching: 0, asleep: false, leaving: false, fade: 1,
+    colour: chosen.wax
+  });
 }
 
 function drawWax() {
@@ -1104,6 +1490,12 @@ function drawWax() {
     waxCanvas.height = canvas.height;
   }
   const page = waxCanvas.getContext("2d");
+  // Only touch the area around the squishy, which is quicker.
+  const half = Math.ceil(pose.size * 0.95);
+  const boxX = clamp(Math.floor(pose.x - half), 0, canvas.width - 1);
+  const boxY = clamp(Math.floor(pose.y - half), 0, canvas.height - 1);
+  const boxW = clamp(Math.ceil(pose.x + half), boxX + 1, canvas.width) - boxX;
+  const boxH = clamp(Math.ceil(pose.y + half), boxY + 1, canvas.height) - boxY;
   page.clearRect(0, 0, waxCanvas.width, waxCanvas.height);
   for (const layer of chosen.layers) {
     if (layer.waxed) drawLayer(page, place, layer, [[h, s, l - 22], [h, s, l + 5]], 0.035);
@@ -1119,6 +1511,7 @@ function drawWax() {
     paint.stroke();
   };
   drawShine(makeBrush(page, chosen, place, pose.size, 0.04), chosen, 0.95);
+  if (wax.pour < 1) drawPour(page);
 
   if (goneCount) {
     // "source-atop" means: only paint where there is already something.
@@ -1160,49 +1553,179 @@ function drawWax() {
   }
 
   ctx.globalAlpha = pose.visible * 0.9;  // slightly see-through
-  ctx.drawImage(waxCanvas, 0, 0);
+  ctx.drawImage(waxCanvas, boxX, boxY, boxW, boxH, boxX, boxY, boxW, boxH);
 }
 
-function drawCrumbs() {
-  for (const c of crumbs) {
-    ctx.save();
-    ctx.translate(c.x, c.y);
-    ctx.rotate(c.turn);
-    ctx.scale(1, 0.35 + 0.65 * Math.abs(Math.cos(c.flip)));   // looks like tumbling
-    ctx.beginPath();
-    trace(ctx, c.corners.map(([a, r]) => [Math.cos(a) * r * c.size, Math.sin(a) * r * c.size]));
-    ctx.closePath();
-    const [h, s, l] = c.colour;
-    ctx.fillStyle = `hsl(${h} ${s}% ${l}%)`;
-    ctx.strokeStyle = `hsl(${h} ${s * 0.8}% ${l - 18}%)`;
-    ctx.lineWidth = c.size * 0.14;
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
+// New wax pours on from the top, then sets with a shine.
+function pourWax(seconds) {
+  if (wax.pour < 1 && pose.visible > 0.5) wax.pour = Math.min(1, wax.pour + seconds / POUR_TIME);
+}
+
+const POURED = 0.72;     // the first part of the time is pouring, the rest is setting
+
+function drawPour(page) {
+  const [h, s, l] = chosen.wax;
+  const wide = pose.size * 0.75;
+  const left = pose.x - wide, top = pose.y - wide;
+
+  if (wax.pour < POURED) {
+    // The runny front edge moves down. Some parts run ahead, like drips.
+    const t = clamp(wax.pour / POURED * 1.1 - 0.1, 0, 1);
+    const down = t * t * (3 - 2 * t) * 1.45;
+    const front = [];
+    for (let i = 0; i <= 80; i++) {
+      const u = i / 80;
+      const lag = 0.3 + 0.05 * Math.sin(u * 9 + 1) - 0.1 * Math.abs(Math.sin(u * 14 + 2)) ** 0.7;
+      front.push([left + u * wide * 2, top + (down - lag) * wide * 2]);
+    }
+    // Keep only the wax above that edge.
+    page.globalCompositeOperation = "destination-in";
+    page.beginPath();
+    trace(page, [[left, top - wide * 2], ...front, [left + wide * 2, top - wide * 2]]);
+    page.fill();
+    // A fat, shiny lip along the edge
+    page.globalCompositeOperation = "source-atop";
+    for (const [colour, width, up] of [
+      [`hsl(${h} ${s}% ${l - 20}%)`, 0.05, 0], [`hsl(${h} ${s}% ${l + 4}%)`, 0.05, 0.035], ["white", 0.014, 0.05]]) {
+      page.beginPath();
+      trace(page, front.map(([x, y]) => [x, y - up * pose.size]));
+      page.strokeStyle = colour;
+      page.lineWidth = width * pose.size;
+      page.stroke();
+    }
+    drawStream(wax.pour / POURED);
+  } else {
+    // Setting: a band of light slides across, and the wax is hard.
+    const t = (wax.pour - POURED) / (1 - POURED);
+    const x = blend(left - wide * 0.5, left + wide * 2.5, t);
+    const shine = page.createLinearGradient(x - wide * 0.4, top, x + wide * 0.4, top + wide * 0.5);
+    shine.addColorStop(0, "rgb(255 255 255 / 0)");
+    shine.addColorStop(0.5, "rgb(255 255 255 / 0.9)");
+    shine.addColorStop(1, "rgb(255 255 255 / 0)");
+    page.globalCompositeOperation = "source-atop";
+    page.fillStyle = shine;
+    page.fillRect(left, top, wide * 2, wide * 2);
   }
+  page.globalCompositeOperation = "source-over";
+}
+
+// The ribbon of wax falling from the top of the picture
+function drawStream(t) {
+  const [h, s, l] = chosen.wax;
+  const end = pose.y - pose.size * 0.2;
+  const from = blend(view.top - 20, end, clamp((t - 0.6) / 0.4, 0, 1) ** 2);   // it runs out at the end
+  const to = blend(view.top - 20, end, clamp(t / 0.15, 0, 1));
+  if (to - from < 2) return;
+  const w = pose.size * 0.085;
+  const colour = ctx.createLinearGradient(pose.x - w, 0, pose.x + w, 0);
+  colour.addColorStop(0, `hsl(${h} ${s}% ${l - 16}%)`);
+  colour.addColorStop(0.3, `hsl(${h} ${s}% ${l + 4}%)`);
+  colour.addColorStop(0.62, "white");
+  colour.addColorStop(0.75, `hsl(${h} ${s}% ${l + 2}%)`);
+  colour.addColorStop(1, `hsl(${h} ${s}% ${l - 16}%)`);
+  const edge = way => [0, 0.25, 0.5, 0.75, 1].map(k =>
+    [pose.x + way * w * (0.75 + 0.12 * Math.sin(k * 7 - t * 18) + 0.5 * k ** 4), blend(from, to, k)]);
+  ctx.beginPath();
+  trace(ctx, [...edge(-1), ...edge(1).reverse()]);
+  ctx.closePath();
+  ctx.fillStyle = ctx.strokeStyle = colour;
+  ctx.lineWidth = w * 0.5;
+  ctx.lineJoin = "round";
+  ctx.stroke();
+  ctx.fill();
+}
+
+// A shard is drawn as a few copies of its shape on top of each other,
+// from dark at the back to pale at the front. That makes it look thick.
+const pileCanvas = document.createElement("canvas");
+let pileIsReady = false;
+
+function drawShards() {
+  if (!shards.length) return;
+  // While the whole pile is asleep, reuse one picture of it. That's quicker.
+  const allAsleep = shards.every(c => c.asleep && !c.leaving);
+  if (!allAsleep) pileIsReady = false;
+  if (allAsleep && !pileIsReady) {
+    pileCanvas.width = canvas.width;
+    pileCanvas.height = canvas.height;
+    paintShards(pileCanvas.getContext("2d"));
+    pileIsReady = true;
+  }
+  if (allAsleep) ctx.drawImage(pileCanvas, 0, 0);
+  else paintShards(ctx);
+}
+
+function paintShards(ctx) {
+  for (const c of shards) {
+    // A shard at rest looks the same every time, so only work it out once.
+    if (!c.asleep || !c.outline) c.outline = shardOutline(c);
+    const [h, s, l] = c.colour;
+    const lean = Math.sin(c.flip) * c.thick;
+    const copies = clamp(Math.ceil(c.thick * 0.5), 2, 8);
+    ctx.globalAlpha = clamp(c.fade, 0, 1);
+    ctx.setTransform(1, 0, 0, 1, c.x, c.y);
+    for (let i = 0; i < copies; i++) {
+      const back = 1 - i / (copies - 1);                    // 1 = back, 0 = front
+      const x = -Math.sin(c.turn) * lean * back;
+      const y = Math.cos(c.turn) * lean * back + c.thick * 0.55 * back;
+      ctx.translate(x, y);
+      ctx.fillStyle = back ? `hsl(${h} ${s * 0.85}% ${l - 14 - 14 * back}%)` : `hsl(${h} ${s}% ${l + 1}%)`;
+      ctx.fill(c.outline);
+      if (back) {
+        ctx.strokeStyle = ctx.fillStyle;                    // fills the gaps between copies
+        ctx.lineWidth = 2;
+        ctx.stroke(c.outline);
+      } else {
+        ctx.strokeStyle = `hsl(${h} ${s}% 96%)`;            // a pale, snapped edge
+        ctx.lineWidth = Math.max(1, c.thick * 0.16);
+        ctx.lineJoin = "round";
+        ctx.stroke(c.outline);
+      }
+      ctx.translate(-x, -y);
+    }
+    // A curved glint
+    if (c.thick > 5) {
+      ctx.rotate(c.turn);
+      ctx.scale(1, 0.35 + 0.65 * Math.abs(Math.cos(c.flip)));
+      ctx.beginPath();
+      ctx.arc(0, 0, c.far * 0.42, 0.7, 1.7);
+      ctx.strokeStyle = "rgb(255 255 255 / 0.85)";
+      ctx.lineWidth = c.thick * 0.3;
+      ctx.lineCap = "round";
+      ctx.stroke();
+    }
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+}
+
+// Turn the shard in 3D, then flatten it into a 2D shape.
+function shardOutline(c) {
+  const path = new Path2D();
+  const cf = Math.cos(c.flip), sf = Math.sin(c.flip);
+  const ct = Math.cos(c.turn), st = Math.sin(c.turn);
+  c.corners.forEach(([x, y, z], i) => {
+    const tipped = y * cf - z * sf;
+    path[i ? "lineTo" : "moveTo"](x * ct - tipped * st, x * st + tipped * ct);
+  });
+  path.closePath();
+  return path;
 }
 
 /* ============================================================
-   11. THE CRUNCHY SOUND
-   There is no sound file. We make a burst of tiny clicks out of
-   "white noise" (random numbers), which sounds like cracking wax.
+   11. THE SOUNDS
+   There are no sound files. Everything is made from "white noise"
+   (random numbers) and low notes, shaped by filters. Random settings
+   each time mean that no two cracks sound the same.
    ============================================================ */
 let audio = null;      // the browser's sound maker
-let volume, noise;
+let volume, noise, foam;
 let muted = false;
 
 // Browsers only allow sound after a click, so Start calls this.
 function wakeSound() {
   try {
-    if (!audio) {
-      audio = new AudioContext();
-      volume = audio.createGain();
-      volume.gain.value = muted ? 0 : LOUDNESS;
-      volume.connect(audio.destination);
-      noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
-      const samples = noise.getChannelData(0);
-      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-    }
+    if (!audio) setUpSound(new AudioContext());
     audio.resume().catch(() => {});
   } catch (error) {
     console.error(error);   // no sound here, but the toy still works
@@ -1210,32 +1733,128 @@ function wakeSound() {
   }
 }
 
-function playCrunch(power) {
+function setUpSound(maker) {
+  audio = maker;
+  volume = audio.createGain();
+  volume.gain.value = muted ? 0 : LOUDNESS;
+  // A compressor stops loud cracks from distorting.
+  const smoother = audio.createDynamicsCompressor();
+  smoother.threshold.value = -10;
+  smoother.ratio.value = 6;
+  smoother.attack.value = 0.002;
+  smoother.release.value = 0.12;
+  smoother.connect(volume).connect(audio.destination);
+
+  noise = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate);
+  const samples = noise.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+
+  // The foam sound is noise that plays all the time, but silently.
+  // "playFoam" turns it up while the squishy is changing shape.
+  const source = audio.createBufferSource();
+  source.buffer = noise;
+  source.loop = true;
+  const filter = audio.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.Q.value = 0.9;
+  const loud = audio.createGain();
+  loud.gain.value = 0;
+  source.connect(filter).connect(loud).connect(smoother);
+  source.start();
+  foam = { filter, loud, out: smoother, nextPop: 0 };
+}
+
+// One short burst of noise: the building block of every crack
+function burst(when, length, pitch, sharpness, loudness, type = "bandpass") {
+  const source = audio.createBufferSource();
+  source.buffer = noise;
+  source.playbackRate.value = random(0.7, 1.3);
+  const filter = audio.createBiquadFilter();
+  filter.type = type;
+  filter.frequency.value = pitch;
+  filter.Q.value = sharpness;
+  const loud = audio.createGain();
+  loud.gain.setValueAtTime(loudness, when);
+  loud.gain.exponentialRampToValueAtTime(0.0005, when + length);
+  const pan = audio.createStereoPanner();
+  pan.pan.value = random(-0.45, 0.45);           // a little to the left or right
+  source.connect(filter).connect(loud).connect(pan).connect(foam.out);
+  source.start(when, random(0, 1.5), length * 1.4);
+}
+
+// A low note that drops quickly: the "deep" part of a crack
+function thump(when, length, pitch, loudness) {
+  const note = audio.createOscillator();
+  note.frequency.setValueAtTime(pitch, when);
+  note.frequency.exponentialRampToValueAtTime(pitch * 0.45, when + length);
+  const loud = audio.createGain();
+  loud.gain.setValueAtTime(0.0005, when);
+  loud.gain.exponentialRampToValueAtTime(loudness, when + 0.003);
+  loud.gain.exponentialRampToValueAtTime(0.0005, when + length);
+  note.connect(loud).connect(foam.out);
+  note.start(when);
+  note.stop(when + length);
+}
+
+// "strength" is how hard you squeezed, from 0 to 1.
+function playCrunch(strength) {
   if (!audio || muted) return;
   audio.resume().catch(() => {});
-  const clicks = 14 + Math.round(power * 14);
-  for (let i = 0; i < clicks; i++) {
-    const deep = i < 3;                  // a few low cracks, then lots of high crackles
-    const when = audio.currentTime + (deep ? i * 0.035 : Math.random() ** 1.6 * 0.38);
-    const length = deep ? 0.06 : random(0.008, 0.035);
+  const loud = blend(0.3, 1, strength);
+  let when = audio.currentTime + 0.005;
 
-    const click = audio.createBufferSource();
-    click.buffer = noise;
-    const filter = audio.createBiquadFilter();
-    filter.type = "bandpass";
-    filter.frequency.value = deep ? random(350, 800) : random(1800, 7000);
-    filter.Q.value = 1.2;
-    const loud = audio.createGain();
-    loud.gain.setValueAtTime(deep ? 0.9 : random(0.25, 0.8), when);
-    loud.gain.exponentialRampToValueAtTime(0.001, when + length);
-
-    click.connect(filter).connect(loud).connect(volume);
-    click.start(when, random(0, 0.9), length);
+  // A few big snaps, unevenly spaced. The first is the loudest.
+  const snaps = Math.round(random(2, 3.4) + strength * 2);
+  for (let i = 0; i < snaps; i++) {
+    const power = loud * (i ? random(0.35, 0.8) : 1);
+    burst(when, random(0.003, 0.007), random(3000, 5500), 0.5, power * 2.4, "highpass");      // crisp tick
+    burst(when, random(0.02, 0.055), random(700, 2100), random(2, 6), power * 4);             // woody body
+    thump(when, random(0.05, 0.11), random(110, 210), power * 0.5);                           // deep thud
+    when += random(0.025, 0.11);
   }
+  // Then little crumbly crackles that die away
+  const crackles = Math.round(random(12, 20) + strength * 14);
+  for (let i = 0; i < crackles; i++) {
+    const t = Math.random() ** 1.5;
+    burst(audio.currentTime + 0.02 + t * random(0.35, 0.6), random(0.004, 0.02),
+          random(1600, 6500), random(1, 5), loud * random(0.4, 1.5) * (1 - t * 0.7));
+  }
+}
+
+// Soft foam. "speed" is how fast the shape is changing:
+// above 0 it is being squashed, below 0 it is rising.
+function playFoam(speed) {
+  if (!audio || muted) return;
+  const now = audio.currentTime;
+  const fast = Math.abs(speed);
+  const squashing = speed > 0;
+  // Squashing is a low, squelchy push. Rising is a quiet, airy sigh.
+  const loudness = fast < 0.02 ? 0
+    : squashing ? Math.min(0.55, 0.1 + fast * 0.12) : Math.min(0.16, 0.03 + fast * 0.13);
+  const { gain } = foam.loud;
+  gain.cancelScheduledValues(now);
+  gain.setTargetAtTime(loudness * random(0.65, 1), now, squashing ? 0.015 : 0.06);
+  gain.setTargetAtTime(0, now + 0.18, 0.06);     // fades out by itself if nothing else happens
+  foam.filter.frequency.setTargetAtTime(
+    squashing ? random(320, 750) : random(900, 1500), now, 0.04);
+
+  // Tiny wet pops, like air squeezing in and out of the foam
+  if (loudness && now > foam.nextPop) {
+    foam.nextPop = now + (squashing ? random(0.03, 0.08) : random(0.09, 0.26));
+    thump(now, random(0.025, 0.05), squashing ? random(260, 520) : random(420, 800),
+          squashing ? random(0.08, 0.2) : random(0.015, 0.05));
+  }
+}
+
+function quietFoam() {
+  if (!audio) return;
+  foam.loud.gain.cancelScheduledValues(audio.currentTime);
+  foam.loud.gain.setTargetAtTime(0, audio.currentTime, 0.03);
 }
 
 find("mute").addEventListener("click", () => {
   muted = !muted;
+  // Every sound goes through "volume", so this silences all of them at once.
   if (audio) volume.gain.value = muted ? 0 : LOUDNESS;
   find("mute").textContent = muted ? "Unmute sound" : "Mute sound";
 });
@@ -1250,11 +1869,26 @@ function choose(squishy) {
 }
 
 function newWax() {
-  freshWax();
-  crumbs = [];
+  // On the very first drawing, the wax is already set.
+  const first = !wax;
+  freshWax(first || calm.matches ? 1 : 0);
+  for (const c of shards) c.leaving = true;      // the old pile fades away
   handWasOpen = false;                   // open your hand before the next squeeze counts
-  pose.squash = 0;                       // a brand new squishy isn't squashed
-  if (!stream) drawEverything();         // the loop isn't running, so draw it once
+  quietFoam();
+  if (stream) return;                            // the main loop does the rest
+  // The camera is off, so run a little loop just for the pouring wax.
+  if (!resting) { resting = true; lastFrameTime = performance.now(); restingFrame(lastFrameTime); }
+}
+
+let resting = false;
+function restingFrame(now) {
+  if (stream) { resting = false; return; }
+  const seconds = clamp((now - lastFrameTime) / 1000, 0, 0.1);
+  lastFrameTime = now;
+  pourWax(seconds);
+  drawEverything();
+  if (wax.pour < 1) requestAnimationFrame(restingFrame);
+  else resting = false;
 }
 
 find("reset").addEventListener("click", newWax);
