@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Squishy Donut</title>
+
+<!--
+  PRIVACY RULE (called a "Content Security Policy").
+  It tells the browser which places this page may talk to.
+  Only two are listed, and both are just for DOWNLOADING the hand tracker:
+    1. cdn.jsdelivr.net        - the MediaPipe code
+    2. storage.googleapis.com  - the MediaPipe hand model
+  The browser blocks connections to anywhere else.
+-->
+<meta http-equiv="Content-Security-Policy" content="
+  default-src 'none';
+  style-src 'unsafe-inline';
+  img-src data:;
+  script-src 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net/npm/@mediapipe/;
+  connect-src https://cdn.jsdelivr.net/npm/@mediapipe/ https://storage.googleapis.com/mediapipe-models/;
+  base-uri 'none';
+  form-action 'none'">
+<link rel="icon" href="data:,">
+
+<style>
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    padding: 20px 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    background: #ffe3e8;
+    color: #5a1f2e;
+    font-family: ui-rounded, "Arial Rounded MT Bold", "Nunito", system-ui, sans-serif;
+    text-align: center;
+  }
+
+  h1 { margin: 0; font-size: clamp(1.7rem, 5vw, 2.6rem); line-height: 1.1; }
+  p  { margin: 0; line-height: 1.45; }
+
+  /* The stage holds the video, with the donut drawing on top of it. */
+  #stage {
+    position: relative;
+    /* Fits the screen's width, and leaves room for the text and button. */
+    width: min(100%, 900px, calc((100vh - 260px) * var(--shape, 1.7778)));
+    min-width: min(100%, 260px);
+    aspect-ratio: var(--shape, 1.7778);
+    border-radius: 24px;
+    overflow: hidden;
+    background: #fff6ee;
+  }
+
+  /* scaleX(-1) flips left and right, like a mirror.
+     Both layers are flipped, so the donut stays on your hand. */
+  video, canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: scaleX(-1);
+  }
+
+  #message { min-height: 3em; max-width: 36em; font-size: 1.1rem; }
+
+  button {
+    padding: 14px 30px;
+    border: 0;
+    border-radius: 999px;
+    background: #b3224a;
+    color: white;
+    font: inherit;
+    font-size: 1.15rem;
+    cursor: pointer;
+  }
+  button:hover { background: #961a3c; }
+  button:focus-visible { outline: 4px solid #5a1f2e; outline-offset: 3px; }
+  button:disabled { background: #8a5a66; cursor: wait; }
+
+  small { max-width: 40em; font-size: 0.9rem; }
+</style>
+</head>
+
+<body>
+  <h1>Squishy Donut</h1>
+
+  <div id="stage">
+    <!-- "playsinline" stops iPhones from opening the video full screen -->
+    <video id="video" autoplay muted playsinline aria-hidden="true"></video>
+    <canvas id="canvas" width="1280" height="720" role="img"
+            aria-label="A strawberry donut that follows your hand"></canvas>
+  </div>
+
+  <!-- role="status" makes screen readers read out new messages -->
+  <p id="message" role="status">Press Start, then hold up your open hand.</p>
+  <button id="button" type="button">Start</button>
+  <small>Your video stays on this device. It is never uploaded or saved.</small>
+
+<script type="module">
+/* ============================================================
+   1. SETTINGS - fun numbers to play with!
+   ============================================================ */
+const DONUT_SIZE  = 1.0;   // bigger number = bigger donut
+const BOUNCE      = 200;   // how strongly it springs back
+const WOBBLE_STOP = 8;     // smaller = wobbles for longer
+const FOLLOW      = 22;    // how quickly it chases your hand
+
+// Where the hand tracker is downloaded from. We use exactly version 0.10.21
+// on purpose: newer versions can send usage statistics to Google.
+const MEDIAPIPE = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21";
+const HAND_MODEL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+
+/* ============================================================
+   2. THINGS WE NEED TO REMEMBER
+   ============================================================ */
+const stage   = document.getElementById("stage");
+const video   = document.getElementById("video");
+const canvas  = document.getElementById("canvas");
+const message = document.getElementById("message");
+const button  = document.getElementById("button");
+const ctx     = canvas.getContext("2d");   // our "paintbrush"
+
+let handTracker = null;    // MediaPipe, once it has loaded
+let stream = null;         // the camera, while it is on
+let lastVideoTime = -1;    // so we only check each video picture once
+let lastFrameTime = 0;
+let lastHandTime = 0;      // when we last saw a hand
+let hand = null;           // the newest hand measurements (or null)
+
+// The donut. "facing" and "up" are 3D arrows describing how it is tilted.
+const donut = {
+  x: 640, y: 360, size: 330,
+  facing: { x: 0.12, y: -0.42, z: -0.9 },   // the way the icing points
+  up:     { x: 0.1,  y: -0.9,  z: 0.42 },   // towards your fingers
+  squash: 0,        // 0 = normal, 1 = fully squashed
+  squashSpeed: 0,
+  visible: 1        // 0 = hidden, 1 = fully shown
+};
+
+/* ============================================================
+   3. SMALL MATHS HELPERS
+   ============================================================ */
+const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
+const minus = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+const dot   = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+const size  = a => Math.hypot(a.x, a.y, a.z);
+const scale = (a, n) => ({ x: a.x * n, y: a.y * n, z: a.z * n });
+const unit  = a => scale(a, 1 / (size(a) || 1));     // same arrow, length 1
+const cross = (a, b) => ({                           // arrow at a right angle to both
+  x: a.y * b.z - a.z * b.y,
+  y: a.z * b.x - a.x * b.z,
+  z: a.x * b.y - a.y * b.x
+});
+// Move part of the way from a to b (amount 0 = stay, 1 = arrive)
+const blend = (a, b, amount) => a + (b - a) * amount;
+const blendArrow = (a, b, amount) => unit({
+  x: blend(a.x, b.x, amount), y: blend(a.y, b.y, amount), z: blend(a.z, b.z, amount)
+});
+
+function say(text) {
+  if (message.textContent !== text) message.textContent = text;
+}
+
+/* ============================================================
+   4. STARTING AND STOPPING
+   ============================================================ */
+button.addEventListener("click", () => stream ? stop() : start());
+
+async function start() {
+  button.disabled = true;
+
+  // Step A: ask for the camera.
+  say("Please allow the camera when your browser asks.");
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("no camera support");
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }
+    });
+    video.srcObject = stream;
+    await video.play();
+  } catch (error) {
+    console.error(error);
+    stop(cameraProblem(error));
+    return;
+  }
+
+  // If the camera is unplugged or switched off later, tell the user.
+  stream.getVideoTracks()[0].addEventListener("ended", () =>
+    stop("The camera stopped. Check it is connected, then press Start again."));
+  donut.visible = 0;
+
+  // Step B: load the hand tracker (only needed the first time).
+  try {
+    if (!handTracker) {
+      say("Warming up the donut. The first time can take a little while.");
+      handTracker = await loadHandTracker();
+    }
+  } catch (error) {
+    console.error(error);
+    stop("The hand tracker could not load. Check your internet, then press Start again.");
+    return;
+  }
+  if (!stream) return;   // the camera went away while we were loading
+
+  button.textContent = "Stop";
+  button.disabled = false;
+  lastHandTime = lastFrameTime = performance.now();
+  say("Hold up your open hand.");
+  requestAnimationFrame(everyFrame);
+}
+
+function stop(text = "Camera is off. Press Start to play again.") {
+  stream?.getTracks().forEach(track => track.stop());   // really turns the camera off
+  stream = null;
+  hand = null;
+  video.srcObject = null;
+  lastVideoTime = -1;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  button.textContent = "Start";
+  button.disabled = false;
+  say(text);
+}
+
+async function loadHandTracker() {
+  const { FilesetResolver, HandLandmarker } = await import(`${MEDIAPIPE}/vision_bundle.mjs`);
+  const files = await FilesetResolver.forVisionTasks(`${MEDIAPIPE}/wasm`);
+  const make = delegate => HandLandmarker.createFromOptions(files, {
+    baseOptions: { modelAssetPath: HAND_MODEL, delegate },
+    runningMode: "VIDEO",
+    numHands: 1
+  });
+  // The graphics chip (GPU) is faster. If it won't work, use the normal chip.
+  try { return await make("GPU"); }
+  catch { return await make("CPU"); }
+}
+
+function cameraProblem(error) {
+  switch (error.name) {
+    case "NotAllowedError":
+      return "The camera is blocked. Click the icon beside the web address, allow the camera, then press Start again.";
+    case "NotFoundError":
+      return "I can't find a camera. Plug one in, then press Start again.";
+    case "NotReadableError":
+      return "The camera is busy. Close other apps that use it, then press Start again.";
+    default:
+      return "The camera could not start. Open this page with an https:// address in an up-to-date browser, then try again.";
+  }
+}
+
+/* ============================================================
+   5. THE MAIN LOOP - runs many times every second
+   ============================================================ */
+function everyFrame(now) {
+  if (!stream) return;   // Stop was pressed
+
+  // Seconds since the last frame (limited, in case the tab was asleep)
+  const seconds = clamp((now - lastFrameTime) / 1000, 0, 0.05);
+  lastFrameTime = now;
+
+  // Keep the drawing the same shape as the video (phones can rotate).
+  if (video.videoWidth && (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight)) {
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    stage.style.setProperty("--shape", video.videoWidth / video.videoHeight);
+  }
+
+  // Look for a hand in each new video picture. This happens on your device.
+  if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+    lastVideoTime = video.currentTime;
+    try {
+      const result = handTracker.detectForVideo(video, performance.now());
+      hand = result.landmarks.length ? measureHand(result.landmarks[0]) : null;
+    } catch (error) {
+      console.error(error);
+      handTracker = null;   // load a fresh one next time
+      stop("The hand tracker had a hiccup. Press Start to try again.");
+      return;
+    }
+    if (hand) lastHandTime = now;
+  }
+
+  if (hand) {
+    say(hand.closed > 0.6 ? "Squish! Now open your hand."
+                          : "Close your hand to squash the donut.");
+  } else if (now - lastHandTime > 900) {
+    say("I can't see your hand. Hold it up to the camera, in good light.");
+  }
+
+  moveDonut(seconds);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawDonut();
+  requestAnimationFrame(everyFrame);
+}
+
+/* ============================================================
+   6. MEASURING THE HAND
+   MediaPipe gives 21 points. The ones we use:
+     0 = wrist      5, 9, 13, 17 = knuckles      8, 12, 16, 20 = fingertips
+   ============================================================ */
+function measureHand(landmarks) {
+  // The points go from 0 to 1, so stretch them to the size of the video.
+  // z is depth: a smaller z is nearer the camera.
+  const p = landmarks.map(q => ({
+    x: q.x * canvas.width, y: q.y * canvas.height, z: q.z * canvas.width
+  }));
+
+  // The middle of the palm = the average of the wrist and knuckles
+  const palm = [0, 5, 9, 13, 17];
+  const x = palm.reduce((sum, i) => sum + p[i].x, 0) / palm.length;
+  const y = palm.reduce((sum, i) => sum + p[i].y, 0) / palm.length;
+
+  // Which way the hand points, and which way the palm faces
+  const up = unit(minus(p[9], p[0]));
+  let facing = unit(cross(up, minus(p[17], p[5])));
+  if (facing.z > 0) facing = scale(facing, -1);        // icing always faces us
+  facing = unit({ x: facing.x, y: facing.y, z: Math.min(facing.z, -0.5) });
+
+  // Is the hand open? Compare wrist-to-fingertip with wrist-to-knuckle.
+  // Open fingers reach far past the knuckles. Curled ones do not.
+  const reach = [[8, 5], [12, 9], [16, 13], [20, 17]]
+    .map(([tip, knuckle]) => size(minus(p[tip], p[0])) / size(minus(p[knuckle], p[0])))
+    .reduce((a, b) => a + b, 0) / 4;
+  const closed = clamp((1.65 - reach) / 0.5, 0, 1);    // 0 = open, 1 = fist
+
+  return { x, y, up, facing, closed, size: size(minus(p[9], p[0])) };
+}
+
+/* ============================================================
+   7. MOVING THE DONUT
+   ============================================================ */
+function moveDonut(seconds) {
+  if (hand) {
+    // If the donut was hidden, jump to the hand. Otherwise glide to it.
+    const amount = donut.visible < 0.05 ? 1 : 1 - Math.exp(-FOLLOW * seconds);
+    donut.x = blend(donut.x, hand.x, amount);
+    donut.y = blend(donut.y, hand.y, amount);
+    donut.size = blend(donut.size, hand.size * DONUT_SIZE, amount);
+    donut.up = blendArrow(donut.up, hand.up, amount);
+    donut.facing = blendArrow(donut.facing, hand.facing, amount);
+  }
+
+  // Fade in when there is a hand, and fade out when there isn't.
+  donut.visible = clamp(donut.visible + (hand ? 6 : -4) * seconds, 0, 1);
+
+  // A pretend spring pulls the squash towards the hand's "closed" amount.
+  // It goes a bit too far and comes back, and that is the bounce!
+  const target = hand ? hand.closed : 0;
+  const steps = 4;                       // small steps keep the spring steady
+  for (let i = 0; i < steps; i++) {
+    const pull = (target - donut.squash) * BOUNCE;
+    const drag = donut.squashSpeed * WOBBLE_STOP;
+    donut.squashSpeed += (pull - drag) * seconds / steps;
+    donut.squash += donut.squashSpeed * seconds / steps;
+  }
+  donut.squash = clamp(donut.squash, -0.6, 1.3);
+}
+
+/* ============================================================
+   8. DRAWING THE DONUT
+   We stack lots of thin rings, from the back to the front,
+   like a pile of paper hoops. Together they look 3D.
+   ============================================================ */
+const RING = 0.37;   // from the donut's middle to the middle of the dough
+const TUBE = 0.21;   // how fat the dough is
+
+// Sprinkles: [angle, how far across the icing (-1 to 1), direction, colour]
+const SPRINKLE_COLOURS = ["#fff7e8", "#ffd34d", "#7fd8c4", "#c8324f", "#8fc7f5"];
+const sprinkles = Array.from({ length: 34 }, (_, i) => [
+  i / 34 * Math.PI * 2,
+  [-0.45, 0.4, -0.05, 0.62, -0.25, 0.2][i % 6],
+  i * 2.4,
+  SPRINKLE_COLOURS[i % 5]
+]);
+
+function drawDonut() {
+  if (donut.visible <= 0) return;
+  const s = donut.squash;
+
+  // Three arrows: across the donut, up it, and out of the icing
+  const out = donut.facing;
+  const side = unit(cross(donut.up, out));
+  const up = cross(out, side);
+
+  // Squashing makes it shorter, wider and fatter, and closes the hole.
+  const wide = donut.size * (1 + 0.2 * s);
+  const tall = donut.size * (1 - 0.42 * s);
+  const deep = donut.size * (1 + 0.35 * s);
+  const hole = 1 - 0.65 * s;
+
+  // Lie the paintbrush flat on the donut, at some height above its middle.
+  const layFlat = height => ctx.transform(
+    side.x * wide, side.y * wide, up.x * tall, up.y * tall,
+    out.x * deep * height, out.y * deep * height);
+
+  // Draw one ring. "wavy" is for the drippy icing edge.
+  function ring(height, thick, colour, wavy) {
+    ctx.save();
+    layFlat(height);
+    ctx.beginPath();
+    for (const edge of [1, -1]) {          // outer edge, then the hole
+      for (let i = 0; i <= 72; i++) {
+        const a = i / 72 * Math.PI * 2;
+        const wave = wavy ? 0.9 + 0.07 * Math.sin(a * 7) + 0.05 * Math.sin(a * 4 + 1) : 1;
+        let r = RING + edge * thick * wave;
+        // Lumps bulge out between your fingers when squashed.
+        r *= edge === 1 ? 1 + 0.07 * s * Math.sin(a * 6) : hole;
+        ctx[i ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+    }
+    ctx.fillStyle = colour;
+    ctx.fill("evenodd");                   // "evenodd" leaves the hole empty
+    ctx.restore();
+  }
+
+  ctx.save();
+  ctx.globalAlpha = donut.visible;
+  ctx.translate(donut.x, donut.y);
+
+  // Dough: darker at the bottom, golden at the top
+  const layers = 18;
+  for (let i = 0; i <= layers; i++) {
+    const a = (i / layers - 0.5) * Math.PI;
+    const light = 42 + 30 * i / layers;
+    ring(Math.sin(a) * TUBE, Math.cos(a) * TUBE, `hsl(32 72% ${light}%)`, false);
+  }
+
+  // Strawberry icing: covers the top half and sits a little higher
+  for (let i = 0; i < layers; i++) {
+    const t = i / layers;
+    const a = blend(0.3, Math.PI / 2, t);
+    ring(Math.sin(a) * TUBE + 0.025, Math.cos(a) * TUBE,
+         `hsl(345 ${blend(74, 92, t)}% ${blend(62, 79, t)}%)`, true);
+  }
+
+  // Sprinkles and shine both sit on the curved icing.
+  const onIcing = across => Math.sqrt(1 - across * across) * TUBE + 0.03;
+  const distance = across => {
+    const r = RING + across * TUBE;
+    return across < 0 ? blend(r, r * hole, -across) : r;
+  };
+  ctx.lineCap = "round";
+
+  for (const [angle, across, turn, colour] of sprinkles) {
+    ctx.save();
+    layFlat(onIcing(across));
+    ctx.translate(Math.cos(angle) * distance(across), Math.sin(angle) * distance(across));
+    ctx.rotate(turn);
+    ctx.beginPath();
+    ctx.moveTo(-0.022, 0);
+    ctx.lineTo(0.022, 0);
+    ctx.lineWidth = 0.02;
+    ctx.strokeStyle = colour;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Two shiny curved marks make the icing look wet.
+  ctx.save();
+  layFlat(onIcing(0.5));
+  ctx.strokeStyle = "rgb(255 255 255 / 0.75)";
+  ctx.lineWidth = 0.035;
+  for (const [from, to] of [[0.75, 1.35], [1.52, 1.6]]) {
+    ctx.beginPath();
+    ctx.arc(0, 0, distance(0.5), from, to);
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.restore();
+}
+
+// Show a donut on the page before the camera starts.
+drawDonut();
+</script>
+</body>
+</html>
