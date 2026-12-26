@@ -261,10 +261,13 @@
     header, main { max-width: 700px; }
     h1 { font-size: clamp(2.6rem, 13vw, 4rem); }
     main { display: flex; flex-direction: column; gap: 18px; }
-    #stage {
-      align-self: center;
-      width: min(100%, max(200px, 60vh * var(--shape, 1.7778)));
-      aspect-ratio: var(--shape, 1.7778);
+    #stage {                 /* from edge to edge, with room for the message below */
+      width: 100vw;
+      margin-inline: calc(50% - 50vw);
+      height: min(100vw / var(--shape, 1.7778), max(54vh, 100vh - 330px));
+      height: min(100vw / var(--shape, 1.7778), max(54svh, 100svh - 330px));
+      border-inline: 0;
+      border-radius: 0;
     }
     #controls { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
     #message { min-height: 2.8em; }
@@ -563,6 +566,10 @@ function everyFrame(now) {
 
   // Keep the drawing the same shape as the video (phones can rotate).
   if (video.videoWidth && (frame.w !== video.videoWidth || frame.h !== video.videoHeight)) {
+    // The slime keeps its place in the picture.
+    const across = video.videoWidth / frame.w, down = video.videoHeight / frame.h;
+    for (let i = 0; i < DOTS; i++) { slime.x[i] *= across; slime.y[i] *= down; }
+    for (const end of slime.ends) { end.x *= across; end.y *= down; }
     frame.w = video.videoWidth;
     frame.h = video.videoHeight;
     stage.style.setProperty("--shape", video.videoWidth / video.videoHeight);
@@ -576,7 +583,7 @@ function everyFrame(now) {
     try {
       const result = handTracker.detectForVideo(video, performance.now());
       if (mode === "slimes") {
-        gripHands(result.landmarks, gap, now);
+        gripHands(result.landmarks, result.handedness.map(h => h[0].score), gap, now);
         copyVideo();
       } else if (result.landmarks.length) {
         const before = hand ? hand.closed : 0;
@@ -1866,15 +1873,18 @@ function shardShape(outline, far, thick) {
 
 /* ============================================================
    12. THE SLIME: HOW IT MOVES
-   The slime is a rope of 24 dots. The first dot is held by one hand and
-   the last by the other. Every dot is pulled towards its neighbours, and
-   gravity pulls them all down. There is no springiness at all: each step
-   only covers part of the way, so it is always slow and gooey.
+   The slime is a rope of 24 dots. One hand can hold the first dot and the
+   other hand the last. Every piece of rope has a length it wants to be, and
+   that length changes slowly, like real slime. There is no springiness:
+   each step only covers part of the way, so it can't bounce.
    ============================================================ */
-const DOTS = 24, HALF = DOTS / 2;
-const THICK  = 200;     // how strongly neighbours pull (bigger = less runny)
+const DOTS = 24, HALF = DOTS / 2, LAST = DOTS - 1;
+const THICK  = 700;     // how firmly the rope holds together
+const FALL   = 0.8;     // how fast it sinks, in palm-lengths a second
 const BLOB   = 0.78;    // size of the blob, in palm-lengths
 const TOO_FAR = 4.4;    // it starts to snap when your hands are this many palms apart
+const CIRCLES = 2;      // how many circles roll it into a ball
+const AMOUNT = 4 / 3 * Math.PI * BLOB ** 3;   // how much slime there is. This never changes.
 
 const SLIMES = [
   { name: "Clear glossy", look: 0, colour: "#a9dfec" },
@@ -1887,29 +1897,42 @@ let goo = SLIMES[0];        // the slime you picked
 let slime;                  // where it is and how it is moving
 let grips = [];             // your two hands, in slime mode
 
-const newGrips = () => [0, 1].map(() => ({ hand: null, points: null, seen: -1e9, fist: 0, on: false }));
+const newGrips = () => [0, 1].map(() => ({
+  hand: null, points: null,   // the newest measurements, smoothed
+  exact: null,                // the newest finger points, not smoothed
+  seen: -1e9, since: 0,       // when we last saw it, and since when without a break
+  sure: false,                // is the tracker confident?
+  speed: 0,
+  on: false,                  // can we see it right now?
+  holding: false, ease: 0,    // is it holding the slime, and how settled is that?
+  front: 0                    // how much its fingers are drawn in front
+}));
 
-function newSlime(x = frame.w / 2, y = frame.h / 2) {
+function newSlime(x = frame.w / 2, y = view.top + (view.bottom - view.top) * 0.45, palm = 130) {
   const list = n => new Float32Array(DOTS).fill(n);
   return {
-    x: list(x), y: list(y), r: list(1),
-    palm: 130,          // size of your palm, in dots of the video
-    ends: [{ x, y }, { x, y }],
-    grip: [0, 0],       // how firmly each hand is holding on, 0 to 1
-    half: [1, 1],       // how much slime is in each half
-    ooze: [0, 0],       // how much is squeezed out of each fist
-    pull: 0,            // gravity right now
+    x: list(x).map((n, i) => n + (i / LAST - 0.5) * palm), y: list(y), r: list(palm * 0.5),
+    palm,               // size of your palm, in dots of the video
+    ends: [{ x: x - palm / 2, y }, { x: x + palm / 2, y }],
+    grip: [0, 0],       // how firmly each end is held, 0 to 1
+    long: [0.6, 0.6],   // how long each half wants to be, in palms
+    press: [0, 0],      // how squashed each end is by a fist
+    rested: [9, 9],     // seconds since that fist let go
+    flat: 0, flatRest: 9,   // pressed between two palms
+    scale: 1, volume: 0,    // keeps the amount of slime the same
+    side: 1,            // which way it lies when it rests on the floor
     neck: 1,            // 0 = the middle has worn right through
     link: 1,            // 0 = the two halves are separate
     broken: false,
     droop: 0,           // grows while you hold still
-    ball: 0, turn: 0, spin: 0, way: null, vx: 0, vy: 0,
+    ball: 0, rolled: false, turn: 0, spin: 0, way: null, lead: null, still: 0,
     drips: [], nextDrip: 2,
-    long: 0, stretching: 0, squeezing: 0,
+    length: 0, stretching: 0, squeezing: 0,
     fresh: true, fade: 0,
     // Glitter and bubbles each stay beside one spot of the rope.
     glitter: Array.from({ length: 170 }, () => ({
-      t: Math.random(), a: random(0, 6.28), out: Math.sqrt(Math.random()) * 0.93,
+      t: Math.random() < 0.4 ? Math.round(Math.random()) : Math.random(),     // extra at the thick ends
+      a: random(0, 6.28), out: Math.sqrt(Math.random()) * 0.93,
       size: random(0.016, 0.042), phase: random(0, 6.28), tint: Math.floor(Math.random() * 4)
     })),
     bubbles: Array.from({ length: 9 }, newBubble)
@@ -1920,231 +1943,325 @@ const newBubble = () => ({
   size: random(0.03, 0.075), grown: Math.random(), wait: 0
 });
 
-// Work out which hand is which, so they never swap ends.
-function gripHands(found, gap, now) {
-  let seen = found.map(points => {
-    const middle = [0, 5, 9, 13, 17].reduce((sum, i) =>
-      ({ x: sum.x + points[i].x * frame.w / 5, y: sum.y + points[i].y * frame.h / 5 }), { x: 0, y: 0 });
-    const palm = Math.hypot((points[9].x - points[0].x) * frame.w, (points[9].y - points[0].y) * frame.h);
-    return { points, ...middle, palm };
-  });
-  // Sometimes the tracker finds the same hand twice.
-  if (seen.length === 2 && Math.hypot(seen[0].x - seen[1].x, seen[0].y - seen[1].y) < seen[0].palm * 0.4) seen.pop();
+const between = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-  const far = (spot, grip) => !spot ? 0 : now - grip.seen > 2500 || !grip.hand ? frame.w * 0.4
-    : Math.hypot(spot.x - grip.hand.x, spot.y - grip.hand.y);
-  if (far(seen[0], grips[0]) + far(seen[1], grips[1]) > far(seen[0], grips[1]) + far(seen[1], grips[0])) {
-    seen = [seen[1], seen[0]];
-  }
-  grips.forEach((grip, i) => {
-    if (!seen[i]) return;
-    if (now - grip.seen > 300) grip.points = null;      // it was gone, so start afresh
-    grip.points = steadyPoints(seen[i].points, gap, grip.points);
-    grip.hand = measureHand(grip.points);
-    grip.seen = now;
+// Work out which hand is which. "scores" say how confident the tracker is.
+function gripHands(found, scores, gap, now) {
+  const s = slime;
+  let seen = found.map((points, n) => {
+    const exact = points.map(p => ({ x: p.x * frame.w, y: p.y * frame.h }));
+    const middle = [0, 5, 9, 13, 17].reduce((sum, i) =>
+      ({ x: sum.x + exact[i].x / 5, y: sum.y + exact[i].y / 5 }), { x: 0, y: 0 });
+    return { points, exact, ...middle, palm: between(exact[9], exact[0]), score: scores[n] ?? 0 };
   });
+  // Sometimes the tracker finds the same hand twice: every point matches.
+  if (seen.length === 2) {
+    const [a, b] = seen;
+    const same = a.exact.reduce((sum, p, i) => sum + between(p, b.exact[i]) / 21, 0);
+    if (same < Math.max(a.palm, b.palm) * 0.35) seen = [a.score >= b.score ? a : b];
+  }
+  // A hand we saw a moment ago keeps its end. Otherwise it takes the nearest end.
+  const far = (spot, i) => {
+    if (!spot) return 0;
+    const grip = grips[i], end = i ? LAST : 0;
+    if (grip.hand && now - grip.seen < 1000) return between(spot, grip.hand) + (grip.on ? 0 : s.palm * 0.4);
+    return between(spot, { x: s.x[end], y: s.y[end] }) + s.palm * (grips[1 - i].on ? 0 : 0.4);
+  };
+  if (far(seen[0], 0) + far(seen[1], 1) > far(seen[0], 1) + far(seen[1], 0)) seen = [seen[1], seen[0]];
+
+  grips.forEach((grip, i) => {
+    const spot = seen[i];
+    if (!spot) return;
+    const lost = now - grip.seen > 250;
+    if (lost) grip.points = null;                       // it was gone, so start afresh
+    // A new hand, or one that seems to leap, isn't trusted at first.
+    if (lost || !grip.exact || between(spot.exact[9], grip.exact[9]) > spot.palm) grip.since = now;
+    grip.points = steadyPoints(spot.points, gap, grip.points);
+    const before = grip.hand;
+    grip.hand = measureHand(grip.points);
+    grip.speed = lost || !before ? 9 : between(grip.hand, before) / spot.palm / Math.max(gap, 0.01);
+    grip.exact = spot.exact;
+    grip.seen = now;
+    grip.score = spot.score;
+  });
+  countCircles(gap, now);
+}
+
+// Fingers are only drawn in front of the slime when we are sure where they
+// are. If there is any doubt, you see solid slime.
+function surely(grip, other, now) {
+  if (!grip.on || !grip.exact || grip.score < 0.85) return false;
+  if (now - grip.seen > 120 || now - grip.since < 400 || grip.speed > 1.5) return false;
+  const palm = between(grip.exact[9], grip.exact[0]);
+  // Two hands close together are easily mixed up.
+  if (other.hand && now - other.seen < 2500 && between(grip.hand, other.hand) < palm * 1.6) return false;
+  return grip.exact.every(p => between(p, grip.hand) < palm * 1.5);     // a fist is compact
+}
+
+// Going round and round? Add up how far the direction has turned.
+function countCircles(gap, now) {
+  const s = slime;
+  const fresh = grips.map(g => g.hand && g.seen === now);
+  if (!fresh[0] && !fresh[1]) { s.lead = null; return; }
+  const a = grips[0].hand, b = grips[1].hand;
+  const kind = fresh[0] && fresh[1] ? 2 : fresh[0] ? 0 : 1;
+  const lead = kind === 2 ? { x: a.x - b.x, y: a.y - b.y } : kind === 0 ? { x: a.x, y: a.y } : { x: -b.x, y: -b.y };
+  if (s.lead && s.lead.kind === kind) {
+    const vx = (lead.x - s.lead.x) / s.palm / Math.max(gap, 0.01), vy = (lead.y - s.lead.y) / s.palm / Math.max(gap, 0.01);
+    s.vx = blend(s.vx ?? 0, vx, 0.6);
+    s.vy = blend(s.vy ?? 0, vy, 0.6);
+    if (Math.hypot(s.vx, s.vy) > 0.8) {
+      const way = Math.atan2(s.vy, s.vx);
+      if (s.way !== null) {
+        const change = Math.atan2(Math.sin(way - s.way), Math.cos(way - s.way));
+        if (Math.abs(change) < 1.9) s.turn += change;       // a sudden about-turn isn't a circle
+      }
+      s.way = way;
+      s.still = 0;
+    }
+  }
+  s.lead = { ...lead, kind };
 }
 
 function moveSlime(seconds, now) {
+  // Several small steps look the same on fast and slow devices.
   const s = slime;
-  // ---- Your hands ----
-  const real = grips.map(g => g.hand && now - g.seen < 300);
+  const steps = Math.max(1, Math.ceil(seconds * 40));
+  for (let i = 0; i < steps; i++) stepSlime(s, seconds / steps, now);
+  moveBubbles(seconds);
+  playGoo(s.stretching, s.squeezing, s.ball * Math.min(1, Math.abs(s.turn) / 6) * (s.still < 0.3 ? 1 : 0));
+}
+
+// Each end of the slime follows its hand.
+function followHands(s, seconds, now) {
+  const sizes = [];
   grips.forEach((grip, i) => {
-    const other = grips[1 - i];
-    if (real[i]) { grip.on = true; grip.gapX = null; return; }
-    // Hands that touch often hide each other. If they were close together,
-    // guess that the hidden one is still there, for a little while.
-    const near = grip.on && real[1 - i] && other.on && now - grip.seen < 2500
-      && (grip.gapX != null || Math.hypot(grip.hand.x - other.hand.x, grip.hand.y - other.hand.y) < s.palm * 2.1);
-    if (near) {
-      grip.gapX ??= grip.hand.x - other.hand.x;
-      grip.gapY ??= grip.hand.y - other.hand.y;
-      grip.hand = { ...grip.hand, x: other.hand.x + grip.gapX, y: other.hand.y + grip.gapY };
-    } else grip.on = false;
+    const end = s.ends[i], dot = i ? LAST : 0;
+    grip.on = !!grip.hand && now - grip.seen < 250;
+    if (grip.on) {
+      const { hand } = grip;
+      sizes.push(hand.size);
+      if (!grip.holding) {
+        // You can pick it up if you reach it. Resting slime needs you to come close.
+        const from = s.broken && i ? HALF : 0, to = s.broken && !i ? HALF : DOTS;
+        let near = 1e9;
+        for (let k = from; k < to; k++) near = Math.min(near, between(hand, { x: s.x[k], y: s.y[k] }) - s.r[k]);
+        const reach = s.fresh ? 1e9 : grips[1 - i].holding || now - Math.max(s.lostAt ?? 0, 0) < 2500 ? 3.5 : 1.5;
+        if (near > reach * s.palm) return;
+        grip.holding = true;
+        grip.ease = s.grip[i];
+        if (s.grip[i] < 0.05) Object.assign(end, { x: s.x[dot], y: s.y[dot] });
+      }
+      if (grip.away) { grip.away = false; grip.ease = Math.min(grip.ease, 0); }
+      s.lostAt = now;
+      // Move gently at first, then keep up with the hand.
+      grip.ease = Math.min(1, grip.ease + seconds / 0.8);
+      const step = 1 - Math.exp(-blend(3, 18, grip.ease ** 2) * seconds);
+      const gapX = hand.x - end.x, gapY = hand.y - end.y, far = Math.hypot(gapX, gapY) || 1;
+      const go = Math.min(far * step, blend(3, 18, grip.ease ** 2) * s.palm * seconds) / far;
+      end.x += gapX * go;
+      end.y += gapY * go;
+      s.grip[i] = Math.min(1, s.grip[i] + seconds * 2.5);
+    } else if (grip.holding) {
+      // Lost it. Stay exactly there for a second, then slowly let go.
+      grip.away = true;
+      if (now - grip.seen > 1000) s.grip[i] = Math.max(0, s.grip[i] - seconds / 1.4);
+      if (s.grip[i] === 0) grip.holding = false;
+    } else s.grip[i] = 0;
   });
-  const held = grips.map(g => g.on);
-  const both = held[0] && held[1], any = held[0] || held[1];
-  s.fade = clamp(s.fade + (any ? 3 : -2) * seconds, 0, 1);
-  if (!any) {
-    if (s.fade === 0) s.fresh = true;
-    s.stretching = s.squeezing = 0;
-    return;
+  // The slime is as big as your palms say, but its size only drifts slowly.
+  if (sizes.length) {
+    const palm = sizes.reduce((a, b) => a + b) / sizes.length;
+    if (s.fresh) resizeRope(s, palm / s.palm);
+    else resizeRope(s, clamp(blend(1, palm / s.palm, 1 - Math.exp(-1.2 * seconds)), 1 - 0.2 * seconds, 1 + 0.2 * seconds));
+    if (grips[0].holding || grips[1].holding) s.fresh = false;
   }
+}
+function resizeRope(s, by) {
+  s.palm *= by;
+  for (let i = 0; i < DOTS; i++) s.r[i] *= by;
+}
+
+function stepSlime(s, seconds, now) {
+  followHands(s, seconds, now);
   const part = quickness => 1 - Math.exp(-quickness * seconds);
-  const sizes = grips.filter(g => g.on).map(g => g.hand.size);
-  const palm = sizes.reduce((a, b) => a + b) / sizes.length;
-  s.palm = s.fresh ? palm : blend(s.palm, palm, part(4));
-  const S = s.palm;
+  const S = s.palm, G = s.grip;
+  s.fade = Math.min(1, s.fade + seconds * 3);
+  const held = G.map(g => g > 0.3), both = held[0] && held[1];
+  const apart = both ? between(s.ends[0], s.ends[1]) / S : 0;
+  const speed = Math.max(...grips.map(g => g.on ? Math.min(g.speed, 5) : 0));
+  const fists = grips.map((g, i) => g.on && g.holding ? smooth(0.35, 0.9, g.hand.closed) : 0);
 
-  if (s.fresh) {                          // a new blob starts in your hand
-    const { x, y } = held[0] ? grips[0].hand : grips[1].hand;
-    s.x.fill(x); s.y.fill(y); s.r.fill(S * 0.2);
-    s.ends.forEach(e => Object.assign(e, { x, y }));
-    s.grip = held.map(Number);
-    s.fresh = false;
-  }
-
-  // ---- How are the hands moving? ----
-  const [p, q] = grips.map((g, i) => held[i] ? g.hand : null);
-  const apart = both ? Math.hypot(p.x - q.x, p.y - q.y) / S : 0;
-  const lead = both && real[0] && real[1] ? { x: p.x - q.x, y: p.y - q.y } : real[0] ? p : q ?? p;
-  const kind = both && real[0] && real[1] ? 2 : real[0] ? 0 : 1;
-  if (s.lead && s.kind === kind) {
-    s.vx = blend(s.vx, (lead.x - s.lead.x) / S / Math.max(seconds, 0.001), part(9));
-    s.vy = blend(s.vy, (lead.y - s.lead.y) / S / Math.max(seconds, 0.001), part(9));
-  }
-  s.lead = { x: lead.x, y: lead.y };
-  s.kind = kind;
-  const speed = Math.hypot(s.vx, s.vy);
-
-  // Going round and round? Add up how far the direction has turned.
-  s.turn *= Math.exp(-seconds / 1.2);
-  if (speed > 0.5) {
-    const way = Math.atan2(s.vy, s.vx);
-    if (s.way !== null) {
-      const change = Math.atan2(Math.sin(way - s.way), Math.cos(way - s.way));
-      if (Math.abs(change) < 1.9) s.turn += change;    // a sudden about-turn isn't a circle
-    }
-    s.way = way;
-  } else s.way = null;
-  const rolling = both && apart < 3.3 && Math.abs(s.turn) > 1.5;
-  s.ball = clamp(s.ball + seconds * (rolling ? 0.9 : both && apart < 3.3 ? -0.14 : -1.4), 0, 1);
-  s.spin += s.turn / 1.2 * s.ball * seconds;
+  // ---- Rolling it into a ball ----
+  s.still += seconds;
+  if (s.still > 0.6) s.turn *= Math.exp(-seconds / 0.4);
+  const parting = apart > 2.7, squeezed = Math.max(...fists) > 0.4;
+  if (!both || parting || squeezed) { s.rolled = false; s.turn = 0; }
+  else if (apart < 2.3 && Math.abs(s.turn) > CIRCLES * 2 * Math.PI * 0.95) s.rolled = true;
+  s.ball = clamp(s.ball + seconds * (s.rolled ? 0.4 : -2.8), 0, 1);     // slowly in, quickly out
+  const ball = s.ball * s.ball * (3 - 2 * s.ball);
+  if (s.still < 0.3) s.spin += Math.sign(s.turn) * ball * 2.5 * seconds;
 
   // Holding still lets it droop, and moving gathers it up again.
-  s.droop = clamp(s.droop + seconds * (speed < 0.45 && s.ball < 0.3 ? 0.16 : -0.5), 0, 1);
+  s.droop = clamp(s.droop + seconds * (speed < 0.45 && !s.rolled ? 0.16 : -0.4), 0, 1);
 
-  // ---- Stretching, snapping and melting ----
-  if (both && !s.broken) {
+  // ---- Snapping, and melting back together ----
+  if (!s.broken) {
     s.neck = clamp(s.neck + seconds * (apart > TOO_FAR ? -0.6 : 0.7), 0, 1);
     if (s.neck === 0) { s.broken = true; s.link = 0; playSnap(); }
+  } else {
+    let touching = both && apart < 2.7;
+    for (let i = 0; i < HALF && !touching; i++) for (let k = HALF; k < DOTS; k++) {
+      if (Math.hypot(s.x[i] - s.x[k], s.y[i] - s.y[k]) < (s.r[i] + s.r[k]) * 0.8) { touching = true; break; }
+    }
+    s.link = clamp(s.link + seconds * (touching ? 0.9 : -1), 0, 1);
+    if (s.link === 1) { s.broken = false; s.neck = 0.6; }
   }
-  if (s.broken) {
-    if (both && apart < 2.7) {
-      s.link = Math.min(1, s.link + seconds * 0.9);
-      if (s.link === 1) { s.broken = false; s.neck = 0.6; }
-    } else s.link = Math.max(0, s.link - seconds);
-    // One hand has gone: its piece shrinks away, and the other piece grows.
-    if (!both) {
-      const lost = held[0] ? 1 : 0;
-      s.half[lost] = Math.max(0, s.half[lost] - seconds * 1.2);
-      if (s.half[lost] === 0) {
-        const tip = lost ? HALF - 1 : HALF;
-        for (let i = lost ? HALF : 0; i < (lost ? DOTS : HALF); i++) { s.x[i] = s.x[tip]; s.y[i] = s.y[tip]; }
-        Object.assign(s, { broken: false, link: 1, neck: 1, half: [1, 1] });
-      }
-    } else s.half = s.half.map(n => Math.min(1, n + seconds));
-  } else s.half = [1, 1];
+
+  // ---- Being pressed. Dents stay for a moment, then fill in slowly ----
+  s.squeezing = 0;
+  fists.forEach((fist, i) => {
+    const old = s.press[i];
+    if (fist > old - 0.03) s.rested[i] = 0; else s.rested[i] += seconds;
+    if (fist > old) s.press[i] = blend(old, fist, part(4));
+    else if (s.rested[i] > 0.6) s.press[i] = blend(old, fist, part(0.9));
+    s.squeezing = Math.max(s.squeezing, (s.press[i] - old) / Math.max(seconds, 0.001));
+  });
+  const flat = both ? smooth(1.35, 0.6, apart) * (1 - ball) : 0;
+  if (flat > s.flat - 0.03) s.flatRest = 0; else s.flatRest += seconds;
+  if (flat > s.flat) s.flat = blend(s.flat, flat, part(3));
+  else if (s.flatRest > 0.4 || apart > 1.6) s.flat = blend(s.flat, flat, part(1.2));
+
+  // ---- How long does each half want to be? ----
+  const wide = (view.right - view.left) / S;
+  [0, 1].forEach(i => {
+    let goal;
+    if (s.broken) goal = held[i] ? 0.55 + 0.75 * s.droop : Math.min(1.3, wide * 0.36);
+    else if (both) goal = Math.max(0.6, apart * (1.04 + 0.12 * s.droop)) / 2;
+    else if (held[0] || held[1]) goal = 0.6 + 0.5 * s.droop;
+    else goal = s.fresh ? 0.6 : Math.min(1.55, wide * 0.36);        // it spreads out when it rests
+    goal = blend(goal, 0.03, ball);
+    s.long[i] = blend(s.long[i], goal, part(goal > s.long[i] ? (both ? 6 : 0.9) : both ? 5 : 1.8));
+  });
 
   // ---- Move every dot ----
-  const middle = both ? { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 } : null;
-  [p, q].forEach((h, i) => {
-    s.grip[i] = clamp(s.grip[i] + seconds * (h ? 2 : -4), 0, 1);
-    if (!h) return;
-    s.ends[i].x = middle ? blend(h.x, middle.x, s.ball) : h.x;      // a ball sits between the hands
-    s.ends[i].y = middle ? blend(h.y, middle.y, s.ball) : h.y;
-  });
-  const calmDown = 1 - s.ball * 0.95;
-  const n = s.broken ? HALF : DOTS;
-  const hang = s.broken || !both
-    ? 2 * THICK / (n * n) * S * (s.broken ? 0.5 + 0.7 * s.droop : 0.75 + 1.0 * s.droop)
-    : 8 * THICK / (n * n) * S * ((0.05 + 0.3 * s.droop) + smooth(0.8, 3, apart) * (0.3 + 0.75 * s.droop));
-  s.pull = blend(s.pull, hang * calmDown, part(2.5));
-  pullRope(s, seconds);
+  // A ball sits between your hands instead of in them.
+  const middle = { x: (s.ends[0].x + s.ends[1].x) / 2, y: (s.ends[0].y + s.ends[1].y) / 2 };
+  const goals = s.ends.map(e => ({ x: blend(e.x, middle.x, ball), y: blend(e.y, middle.y, ball) }));
+  const drop = s.fresh ? 0 : FALL * S * (1 - 0.9 * ball) * seconds;
+  pullRope(s, goals, drop, seconds);
 
-  // ---- How thick is it at each dot? The amount of slime never changes ----
-  const piece = (from, to, whole, shape) => {
-    let long = 0;
-    const along = [0];                               // how far along the rope each dot is
-    for (let i = from + 1; i < to; i++) along.push(long += Math.hypot(s.x[i] - s.x[i - 1], s.y[i] - s.y[i - 1]));
-    const amount = 4 / 3 * (BLOB * S) ** 3 * whole;
-    let low = 0, high = BLOB * S;                    // guess, then halve the gap
-    for (let k = 0; k < 14; k++) {
-      const r = (low + high) / 2;
-      if (r * r * long + 4 / 3 * r ** 3 > amount) high = r; else low = r;
-    }
-    for (let i = from; i < to; i++) {
-      const goal = Math.max(low * shape(along[i - from] / (long || 1), long / S), S * 0.012);
-      s.r[i] = blend(s.r[i], goal, part(4));
-    }
-    return long;
-  };
-  // Hanging from one end: fat in the hand, thin, then a heavy drop at the tip
-  const hanging = (u, long) => blend(1, 1.12 - 0.62 * smooth(0, 0.7, u) + 0.30 * smooth(0.6, 0.95, u), smooth(0.3, 1.5, long));
-  const before = s.long;
+  // ---- How thick is it at each dot? ----
+  const before = s.length;
+  const none = !held[0] && !held[1];
+  // Hanging from one end: fat in the hand, then thinner, then a heavy tip
+  const hanging = (u, long) => blend(1, 1.12 - 0.5 * smooth(0, 0.7, u) + 0.28 * smooth(0.55, 0.95, u), smooth(0.5, 1.8, long));
+  const mound = u => 1 - 0.35 * (2 * u - 1) ** 2;
   if (s.broken) {
-    s.long = piece(0, HALF, s.half[0] / 2, hanging) + piece(HALF, DOTS, s.half[1] / 2, (u, l) => hanging(1 - u, l));
-  } else if (both) {
-    s.long = piece(0, DOTS, 1, (t, long) => {
-      const m = Math.abs(2 * t - 1);
-      const heavy = 0.2 * s.droop * Math.exp(-((m / 0.3) ** 2));        // it gathers at the lowest part
-      return blend(1, 0.42 + heavy + 1.15 * m ** 2.4, smooth(0.8, 3, long)) * (1 - (1 - s.neck) * Math.exp(-((m / 0.32) ** 2)));
-    });
-  } else s.long = piece(0, DOTS, 1, held[0] ? hanging : (t, long) => hanging(1 - t, long));
-  s.stretching = blend(s.stretching, (s.long - before) / S / Math.max(seconds, 0.001), part(10));
+    s.length = thickness(s, 0, HALF, 0.5, held[0] ? hanging : mound, part)
+             + thickness(s, HALF, DOTS, 0.5, held[1] ? (u, l) => hanging(1 - u, l) : mound, part);
+  } else if (none) s.length = thickness(s, 0, DOTS, 1, mound, part);
+  else if (!both) s.length = thickness(s, 0, DOTS, 1, held[0] ? hanging : (u, l) => hanging(1 - u, l), part);
+  else s.length = thickness(s, 0, DOTS, 1, (u, long) => {
+    const m = Math.abs(2 * u - 1);
+    const heavy = 0.2 * s.droop * Math.exp(-((m / 0.3) ** 2));        // it gathers at the lowest part
+    return blend(1, 0.5 + heavy + 0.85 * m ** 2, smooth(1.5, 4, long)) * (1 - (1 - s.neck) * Math.exp(-((m / 0.32) ** 2)));
+  }, part);
+  s.stretching = blend(s.stretching, (s.length - before) / S / Math.max(seconds, 0.001), part(10));
 
-  // ---- Squeezing it in your fists ----
-  let squeezing = 0;
+  moveDrips(s, seconds, held);
+
+  // The fingers appear softly, and vanish at once when we aren't sure.
   grips.forEach((grip, i) => {
-    const goal = grip.on ? smooth(0.3, 0.9, grip.hand.closed) : 0;
-    grip.fist = blend(grip.fist, goal, part(9));
-    const old = s.ooze[i];
-    s.ooze[i] = blend(old, goal, part(goal > old ? 3.2 : 1.1));
-    squeezing = Math.max(squeezing, (s.ooze[i] - old) / Math.max(seconds, 0.001));
+    const show = surely(grip, grips[1 - i], now) && fists[i] > 0.6;
+    grip.front = clamp(grip.front + seconds * (show ? 3 : -12), 0, 1);
   });
-  s.squeezing = squeezing;
-  moveDrips(seconds, held);
-  moveBubbles(seconds);
-  playGoo(s.stretching, s.squeezing, s.ball * Math.min(1, speed / 3));
+}
+
+// A longer piece of rope has to be thinner, because the amount stays the same.
+function thickness(s, from, to, share, shape, part) {
+  const S = s.palm, along = [0];
+  let long = 0;
+  for (let i = from + 1; i < to; i++) along.push(long += Math.hypot(s.x[i] - s.x[i - 1], s.y[i] - s.y[i - 1]));
+  const amount = AMOUNT * S ** 3 * share / Math.PI;
+  let low = 0, high = S;                           // guess, then halve the gap
+  for (let k = 0; k < 14; k++) {
+    const r = (low + high) / 2;
+    if (r * r * long + 4 / 3 * r ** 3 > amount) high = r; else low = r;
+  }
+  for (let i = from; i < to; i++) {
+    const goal = Math.max(low * shape(along[i - from] / (long || 1), long / S), S * 0.012);
+    s.r[i] = blend(s.r[i], goal, part(12));
+  }
+  return long;
 }
 
 // Work out where all the dots go next, in one go. (This is called a
 // "tridiagonal solve". It can't overshoot, however slow the computer is.)
 const ropeC = new Float64Array(DOTS), ropeX = new Float64Array(DOTS), ropeY = new Float64Array(DOTS);
-function pullRope(s, seconds) {
-  const next = i => i === DOTS - 1 ? 0 : THICK * seconds * (i === HALF - 1 ? s.link : 1);
+const wantX = new Float64Array(DOTS), wantY = new Float64Array(DOTS);
+function pullRope(s, goals, drop, seconds) {
+  const S = s.palm, floor = i => view.bottom - s.r[i] * 0.55;
+  const tilt = (s.x[LAST] - s.x[0]) / S;
+  if (Math.abs(tilt) > 0.3) s.side = Math.sign(tilt);
+  // Each piece of rope wants to keep its direction and be the right length.
+  for (let i = 0; i < LAST; i++) {
+    const dx = s.x[i + 1] - s.x[i], dy = s.y[i + 1] - s.y[i], far = Math.hypot(dx, dy);
+    const down = smooth(0.35, 0, (floor(i) + floor(i + 1) - s.y[i] - s.y[i + 1]) / 2 / S)
+      * (1 - s.grip[0]) * (1 - s.grip[1]);              // on the floor, it lies down sideways
+    const turn = Math.min(1, 0.15 * down + (far < S * 0.002 ? 1 : 0));
+    let ux = blend(dx / (far || 1), s.side, turn), uy = blend(dy / (far || 1), 0, turn);
+    const one = Math.hypot(ux, uy) || 1;
+    const long = i === HALF - 1 && s.broken ? 0.02 * S : s.long[i < HALF - 1 || i === HALF - 1 ? 0 : 1] * S / (HALF - 0.5);
+    wantX[i] = ux / one * long;
+    wantY[i] = uy / one * long;
+  }
+  const firm = i => i < 0 || i === LAST ? 0 : THICK * seconds * (i === HALF - 1 ? s.link ** 4 : 1);
   for (let i = 0; i < DOTS; i++) {
-    const end = i === 0 ? 0 : i === DOTS - 1 ? 1 : -1;
-    const hold = end < 0 ? 0 : FOLLOW * 20 * s.grip[end] ** 2 * seconds;
-    const back = i ? next(i - 1) : 0, on = next(i);
-    const x = s.x[i] + (hold ? hold * s.ends[end].x : 0);
-    const y = s.y[i] + (hold ? hold * s.ends[end].y : 0) + s.pull * seconds;
+    const end = i === 0 ? 0 : i === LAST ? 1 : -1;
+    const hold = end < 0 ? 0 : 360 * s.grip[end] ** 2 * seconds;
+    const back = firm(i - 1), on = firm(i);
+    const x = s.x[i] + (hold ? hold * goals[end].x : 0) + (i ? back * wantX[i - 1] : 0) - (on ? on * wantX[i] : 0);
+    const y = s.y[i] + (hold ? hold * goals[end].y : 0) + (i ? back * wantY[i - 1] : 0) - (on ? on * wantY[i] : 0) + drop;
     const all = 1 + back + on + hold - (i ? back * ropeC[i - 1] : 0);
     ropeC[i] = on / all;
     ropeX[i] = (x + (i ? back * ropeX[i - 1] : 0)) / all;
     ropeY[i] = (y + (i ? back * ropeY[i - 1] : 0)) / all;
   }
-  for (let i = DOTS - 1; i >= 0; i--) {
-    s.x[i] = ropeX[i] + (i < DOTS - 1 ? ropeC[i] * s.x[i + 1] : 0);
-    s.y[i] = ropeY[i] + (i < DOTS - 1 ? ropeC[i] * s.y[i + 1] : 0);
+  const soft = 1 - Math.exp(-8 * seconds);
+  for (let i = LAST; i >= 0; i--) {
+    s.x[i] = ropeX[i] + (i < LAST ? ropeC[i] * s.x[i + 1] : 0);
+    s.y[i] = ropeY[i] + (i < LAST ? ropeC[i] * s.y[i + 1] : 0);
+  }
+  // Slime can't leave the part of the video that you can see.
+  for (let i = 0; i < DOTS; i++) {
+    const free = 1 - Math.max(s.grip[0] * (s.broken && i >= HALF ? 0 : 1), s.grip[1] * (s.broken && i < HALF ? 0 : 1));
+    const edge = Math.min(s.r[i], (view.right - view.left) / 3);
+    s.y[i] = blend(s.y[i], Math.min(s.y[i], floor(i)), Math.max(soft, free));
+    s.x[i] = blend(s.x[i], clamp(s.x[i], view.left + edge, view.right - edge), soft * free);
   }
 }
 
-// When it hangs still for long enough, drips slowly grow, stretch and fall.
-function moveDrips(seconds, held) {
-  const s = slime, S = s.palm;
-  s.nextDrip -= seconds * smooth(0.45, 0.8, s.droop);
-  if (s.nextDrip < 0 && s.drips.length < 3) {
-    s.nextDrip = random(1.8, 3.5);
-    const tips = s.broken ? [HALF - 1, HALF] : held[0] && held[1] ? [Math.round(random(7, 16))] : [held[0] ? DOTS - 1 : 0];
+// Hold still for long enough, and drips slowly grow. They never let go: they
+// soak back in later, so the amount of slime stays the same.
+function moveDrips(s, seconds, held) {
+  const S = s.palm;
+  s.nextDrip -= seconds * smooth(0.45, 0.8, s.droop) * (held[0] || held[1] ? 1 : 0);
+  if (s.nextDrip < 0 && s.drips.length < 2) {
+    s.nextDrip = random(2.5, 4.5);
+    const tips = s.broken ? [HALF - 1, HALF] : held[0] && held[1] ? [Math.round(random(8, 15))] : [held[0] ? LAST : 0];
     const dot = tips[Math.floor(Math.random() * tips.length)];
-    s.drips.push({ dot, side: random(-0.3, 0.3), long: 0, speed: 0.1, r: random(0.08, 0.125), max: random(0.8, 1.4), neck: 1, falling: false });
+    if (!s.drips.some(d => Math.abs(d.dot - dot) < 5)) s.drips.push({ dot, side: random(-0.25, 0.25), long: 0, r: random(0.09, 0.13), max: random(0.7, 1.2), back: false });
   }
   for (const d of s.drips) {
-    if (!d.falling) {
-      d.top = { x: s.x[d.dot] + d.side * s.r[d.dot], y: s.y[d.dot] + s.r[d.dot] * 0.5 };
-      d.speed = Math.min(0.75, d.speed * (1 + seconds * 0.6));
-      d.long += d.speed * seconds;
-      if (d.long > d.max || s.ball > 0.4) d.neck -= seconds * 1.6;
-      d.x = d.x === undefined ? d.top.x : blend(d.x, d.top.x, 1 - Math.exp(-3 * seconds));    // the tip lags behind
-      d.y = d.top.y + d.long * S;
-      if (d.neck <= 0) d.falling = true;
-    } else {
-      d.speed = Math.min(5, d.speed + 4 * seconds);
-      d.y += d.speed * S * seconds;
-    }
+    const top = { x: s.x[d.dot] + d.side * s.r[d.dot], y: s.y[d.dot] + s.r[d.dot] * 0.5 };
+    if (d.long > d.max * 0.97 || s.droop < 0.3 || s.ball > 0 || (!held[0] && !held[1])) d.back = true;
+    d.long += seconds * (d.back ? -0.5 : 0.35 * (1.05 - d.long / d.max));
+    d.top = top;
+    d.x = d.x === undefined ? top.x : blend(d.x, top.x, 1 - Math.exp(-4 * seconds));        // the tip lags behind
+    d.y = Math.min(top.y + d.long * S, view.bottom);
   }
-  s.drips = s.drips.filter(d => !(d.falling && d.y > view.bottom + S * 0.3));
+  s.drips = s.drips.filter(d => d.long > 0 || !d.back);
 }
 
 function moveBubbles(seconds) {
@@ -2161,29 +2278,30 @@ function moveBubbles(seconds) {
 }
 
 function slimeHint(now) {
-  const s = slime, held = grips.filter(g => g.on);
-  if (!held.length) {
+  const s = slime, seen = grips.filter(g => g.on);
+  if (!seen.length) {
     return now - Math.max(lastHandTime, grips[0].seen, grips[1].seen) > 900
       ? "I can't see your hands. Hold them up to the camera, in good light." : message.textContent;
   }
-  if (held.length === 1) return "Use both hands to stretch it";
+  if (!grips[0].holding && !grips[1].holding) return "Reach down to your slime to pick it up.";
+  if (seen.length === 1) return "Use both hands to stretch it";
   if (s.broken) return s.link > 0 ? "Melting back together..." : "It snapped! Bring your hands together to melt it back.";
   if (s.ball > 0.35) return "You rolled it into a ball! Pull it apart when you're ready.";
-  if (s.ooze[0] > 0.4 || s.ooze[1] > 0.4) return "Squish! It oozes out between your fingers.";
+  if (s.press[0] > 0.4 || s.press[1] > 0.4) return "Squish! Now open your hand and watch it fill back in.";
   return "Pull your hands apart slowly, make a fist, or roll it in circles.";
 }
 
 /* ============================================================
    13. THE SLIME: HOW IT IS DRAWN
-   The slime is made of "limbs": rounded sticks that can be fatter at one
-   end. We lay a grid of small squares over it and work out, at each corner,
-   how far away the nearest slime is. Close limbs melt together smoothly.
-   The graphics chip then turns that into one glossy, rounded surface.
+   The slime is made of many soft, round hills, side by side along the rope.
+   We lay a grid of small squares over it and add up all the hills at each
+   corner. They melt into one smooth shape, with no gaps or creases. The
+   graphics chip then turns that into one glossy, rounded surface.
    ============================================================ */
 const SLIME_CORNERS = `
   precision highp float;
   attribute vec4 aFlat;                 // where it is, and which way it slopes
-  attribute vec3 aBody;                 // distance to the edge, thickness, distance to a finger
+  attribute vec3 aBody;                 // thickness, flatness, distance to a finger
   uniform vec2 uScreen;
   varying vec2 vSpot, vSlope;
   varying vec3 vBody;
@@ -2200,40 +2318,58 @@ const SLIME_DOTS = `
   uniform vec3 uTint;
   uniform vec2 uScreen, uMiddle;
   uniform float uFade, uPalm, uSpin, uSee;
+  uniform vec3 uDents[2];               // where your fists press: x, y, how hard
   uniform sampler2D uVideo;
   varying vec2 vSpot, vSlope;
   varying vec3 vBody;
+
+  // One big, soft light. No thin strips, so there are no thin lines.
+  vec3 softbox(vec3 r) {
+    vec2 p = (r.xy / max(0.25, -r.z) - vec2(0.95, -1.05)) / vec2(0.62, 0.70);
+    return vec3(1.0, 0.985, 0.97) * smoothstep(1.0, 0.25, length(p)) * smoothstep(0.05, -0.25, r.z) * 1.25
+         + vec3(0.30, 0.26, 0.27) * smoothstep(0.4, -0.9, r.y);
+  }
 
   void main() {
     // A pattern that travels and turns with the slime
     vec2 t = (vSpot - uMiddle) / uPalm;
     t = vec2(t.x * cos(uSpin) + t.y * sin(uSpin), t.y * cos(uSpin) - t.x * sin(uSpin));
-    float gone = vBody.x;               // below 0 = inside the slime
+    float far = length(vSlope);         // how far from the middle of the slime
+    float fat = sign(vBody.x) * sqrt(max(abs(vBody.x), 1.0));
+    float gone = far - fat;             // below 0 = inside the slime
+    fat = max(fat, 1.0);
     float soft = 1.3;
     vec4 puff = vec4(0.5);
     if (uLook == 3) {                   // fluffy edges
       puff = noise(vec3(t * 3.6, 0.0)) * 0.68 + noise(vec3(t * 8.5, 3.0)) * 0.32;
-      gone += (puff.a - 0.5) * min(uPalm * 0.22, vBody.y * 0.7);
-      soft = min(uPalm * 0.06, vBody.y * 0.35);
+      gone += (puff.a - 0.5) * min(uPalm * 0.22, fat * 0.7);
+      soft = min(uPalm * 0.06, fat * 0.35);
     }
     float a = smoothstep(soft, -soft, gone);
     a *= smoothstep(-1.5, 1.5, vBody.z);                       // your fingers are in front
     if (a <= 0.003) discard;
 
     // Round it off: flat in the middle, steep at the edge
-    float q = clamp(1.0 + gone / vBody.y, 0.0, 0.995);
-    float len = length(vSlope);
-    vec2 s = vSlope * (q / max(len, 0.3));
-    vec3 n = vec3(s, -sqrt(max(0.01, 1.0 - dot(s, s))));
-    vec3 ripple = noise(vec3(t * 2.6, 0.0)).rgb - 0.5;
-    n = normalize(n + ripple * (uLook == 1 ? 0.10 : 0.17));
+    float q = clamp(1.0 + gone / fat, 0.0, 0.995);
+    float high = fat * sqrt(1.0 - q * q), dent = 0.0;
+    vec2 slope = vSlope * min(1.0, q * fat / max(far, 0.001)), dip = vec2(0.0);
+    for (int i = 0; i < 2; i++) {       // a soft hollow where each fist pressed
+      vec2 d = (vSpot - uDents[i].xy) / uPalm;
+      float e = uDents[i].z * 0.5 * exp(-dot(d, d) / 0.12);
+      dent += e;
+      dip -= 2.0 * d / 0.12 * e / uPalm;
+    }
+    dent = min(dent, 0.8);
+    vec3 n = normalize(vec3(slope * (1.0 - dent) + high * high * dip, -max(high, 0.5) * vBody.y));
+    vec3 ripple = noise(vec3(t * 1.3, 0.0)).rgb - 0.5;
+    n = normalize(n + ripple * 0.07);
     float shade = 0.62 + 0.38 * smoothstep(0.0, uPalm * 0.13, vBody.z);    // darker beside fingers
 
     vec3 light = normalize(KEY);
     float d = dot(n, light), edgeOn = pow(1.0 + n.z, 2.2);
-    float thick = (1.0 - q * q) * clamp(vBody.y / uPalm * 1.6, 0.0, 1.0);
+    float thick = (1.0 - q * q) * clamp(fat / uPalm / vBody.y * 1.6, 0.0, 1.0) * (1.0 - dent);
     vec3 r = vec3(-2.0 * n.z * n.xy, 1.0 - 2.0 * n.z * n.z);
-    vec3 shine = studio(r);
+    vec3 shine = softbox(r);
     // A second, tiny, sharp highlight makes it look wet.
     float wet = pow(max(0.0, dot(n, normalize(light + vec3(0.0, 0.0, -1.0)))), 140.0);
 
@@ -2256,7 +2392,7 @@ const SLIME_DOTS = `
 
     // ---- clear and glitter: you can see through them ----
     // Slime bends light, so look at a different part of the video behind it.
-    vec2 bent = (vSpot - n.xy * vBody.y * (0.35 + 0.75 * q)) / uScreen;
+    vec2 bent = (vSpot - n.xy * fat * (0.35 + 0.75 * q)) / uScreen;
     vec3 behind = texture2D(uVideo, bent).rgb;
     vec3 tint = pow(uTint, vec3(1.0 / 2.2));
     bool glitter = uLook == 2;
@@ -2314,7 +2450,7 @@ let videoIsReady = false;
 function setUpSlime() {
   const names = ["aFlat", "aBody"];
   slimeChip = makeProgram(SLIME_CORNERS, SLIME_DOTS, names,
-    ["uScreen", "uLook", "uTint", "uMiddle", "uFade", "uPalm", "uSpin", "uSee", "uVideo", "uNoise"]);
+    ["uScreen", "uLook", "uTint", "uMiddle", "uFade", "uPalm", "uSpin", "uSee", "uDents", "uVideo", "uNoise"]);
   speckChip = makeProgram(SPECK_CORNERS, SPECK_DOTS, names, ["uScreen", "uDetail", "uFade"]);
   gl.useProgram(slimeChip.program);
   gl.uniform1i(slimeChip.spots.uNoise, 1);
@@ -2344,54 +2480,66 @@ function copyVideo() {
   videoIsReady = true;
 }
 
-// Lists the limbs in groups. Limbs in one group belong to the same rope.
-// Each limb is [x, y, radius, x, y, radius].
-function slimeLimbs(s) {
-  const groups = [], S = s.palm;
+// The whole slime as a list of soft spots, close together along the rope.
+// Each spot is [x, y, radius, flatness, weight].
+const SOFT = 0.1;      // how softly spots melt together
+function slimeSpots(s) {
+  const S = s.palm, spots = [], full = S * Math.sqrt(Math.PI * SOFT);
+  const add = (x, y, r, flat, weight) => { if (weight > 0) spots.push([x, y, r, flat, weight]); };
+  // How flat? Fists flatten their own end. Two palms flatten all of it.
+  const flatAt = i => 1 + 0.5 * s.flat
+    + 0.3 * s.press[0] * Math.exp(-((i / 5) ** 2)) + 0.3 * s.press[1] * Math.exp(-(((LAST - i) / 5) ** 2));
   const rope = (from, to) => {
-    const limbs = [];
-    for (let i = from; i < to - 1; i++) limbs.push([s.x[i], s.y[i], s.r[i], s.x[i + 1], s.y[i + 1], s.r[i + 1]]);
-    groups.push(limbs);
+    for (let i = from; i < to - 1; i++) {
+      // A smooth curve through the dots, with extra spots where it is stretched
+      const a = Math.max(from, i - 1), d = Math.min(to - 1, i + 2);
+      const n = clamp(Math.ceil(Math.hypot(s.x[i + 1] - s.x[i], s.y[i + 1] - s.y[i]) / S / 0.14), 1, 8);
+      const curve = (list, t) => 0.5 * (2 * list[i] + (list[i + 1] - list[a]) * t
+        + (2 * list[a] - 5 * list[i] + 4 * list[i + 1] - list[d]) * t * t
+        + (3 * list[i] - list[a] - 3 * list[i + 1] + list[d]) * t * t * t);
+      let x = s.x[i], y = s.y[i];
+      for (let k = 1; k <= n; k++) {
+        const x2 = curve(s.x, k / n), y2 = curve(s.y, k / n), t = (k - 0.5) / n;
+        const r = blend(s.r[i], s.r[i + 1], t) * s.scale, flat = flatAt(i + t);
+        add((x + x2) / 2, (y + y2) / 2, r * flat, flat, Math.hypot(x2 - x, y2 - y) / full);
+        x = x2; y = y2;
+      }
+    }
+    for (const i of [from, to - 1]) add(s.x[i], s.y[i], s.r[i] * s.scale * flatAt(i), flatAt(i), 0.5);   // round ends
   };
   if (s.broken) { rope(0, HALF); rope(HALF, DOTS); } else rope(0, DOTS);
 
-  // Slime that oozes out of a fist: between the fingers, and at both ends
-  s.ooze.forEach((ooze, k) => {
-    const points = grips[k]?.points;
-    if (ooze < 0.03 || !points || !grips[k].on) return;
-    const { x, y } = grips[k].hand;
-    const between = (a, b) => ({ x: (points[a].x + points[b].x) / 2, y: (points[a].y + points[b].y) / 2 });
-    const gaps = [[between(6, 10), 0.15], [between(10, 14), 0.17], [between(14, 18), 0.14],
-                  [between(2, 5), 0.17], [between(0, 17), 0.21]];
-    gaps.forEach(([gap, fat], i) => {
-      const long = Math.hypot(gap.x - x, gap.y - y) || 1;
-      const push = S * (i > 2 ? 0.42 : 0.3) * ooze;
-      const tip = { x: gap.x + (gap.x - x) / long * push, y: gap.y + (gap.y - y) / long * push + S * 0.13 * ooze * ooze };
-      groups.push([[blend(x, gap.x, 0.5), blend(y, gap.y, 0.5), S * 0.11 * ooze, gap.x, gap.y, S * fat * 0.62 * ooze],
-                   [gap.x, gap.y, S * fat * 0.62 * ooze, tip.x, tip.y, S * fat * ooze]]);
+  // A fist pushes the slime out into soft, round bulges all around it.
+  s.press.forEach((press, k) => {
+    if (press < 0.02) return;
+    const i = k ? LAST : 0, flat = flatAt(i);
+    [0.4, 1.7, 2.9, 4.6].forEach((angle, n) => {
+      const out = S * (0.2 + 0.22 * press) * [1, 0.88, 1.05, 0.95][n];
+      add(s.x[i] + Math.cos(angle + k * 0.7) * out, s.y[i] + Math.sin(angle + k * 0.7) * out,
+          S * 0.42 * press * [1, 1.08, 0.94, 1.04][n] * s.scale, flat, press);
     });
   });
   for (const d of s.drips) {
-    if (d.x === undefined) continue;
-    const r = d.r * S * Math.min(1, 0.4 + d.long * 2);
-    if (d.falling) groups.push([[d.x, d.y - r * 1.1, r * 0.35, d.x, d.y, r]]);
-    else {
-      const thin = Math.max(0.5, r * 0.34 * d.neck);
-      const mid = { x: blend(d.top.x, d.x, 0.6), y: blend(d.top.y, d.y, 0.55) };
-      groups.push([[d.top.x, d.top.y, r * 0.9, mid.x, mid.y, thin], [mid.x, mid.y, thin, d.x, d.y, r]]);
+    if (d.x === undefined || d.long <= 0) continue;
+    const r = d.r * S * Math.min(1, d.long * 3), n = Math.max(2, Math.ceil(d.long / 0.1));
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n;
+      add(blend(d.top.x, d.x, t * t), blend(d.top.y, d.y, t), r * blend(0.75, 0.42, Math.min(1, t * 2)), 1, d.long / n * S / full);
     }
+    add(d.x, d.y, r, 1, 1);
   }
-  return groups;
+  return spots;
 }
 
-// The fingers of a closed fist, which cover the slime
+// The fingers of a closed fist, which cover the slime. Only used when the
+// tracker is sure where they are, and only with its newest points.
 function fingersInFront() {
   const limbs = [];
   for (const grip of grips) {
-    if (!grip.on || !grip.points || grip.fist < 0.03) continue;
-    const r = slime.palm * 0.125 * grip.fist, p = grip.points;
+    if (grip.front <= 0 || !grip.exact) continue;
+    const p = grip.exact, r = between(p[9], p[0]) * 0.085 * grip.front;
     for (const [a, b, c, d] of [[5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20], [2, 3, 4, 4]]) {
-      limbs.push([p[a].x, p[a].y, r, p[b].x, p[b].y, r], [p[b].x, p[b].y, r, p[c].x, p[c].y, r * 0.92], [p[c].x, p[c].y, r * 0.92, p[d].x, p[d].y, r * 0.88]);
+      limbs.push([p[a].x, p[a].y, r, p[b].x, p[b].y, r], [p[b].x, p[b].y, r, p[c].x, p[c].y, r], [p[c].x, p[c].y, r, p[d].x, p[d].y, r]);
     }
   }
   return limbs;
@@ -2401,71 +2549,90 @@ function fingersInFront() {
 let grid = { cells: 0 };
 function ensure(cells) {
   if (grid.cells >= cells) return;
-  const list = () => new Float32Array(cells);
-  grid = { cells, sum: list(), sx: list(), sy: list(), fat: list(), finger: list(),
-           near: list(), nx: list(), ny: list(), nr: list(), mark: new Int32Array(cells), index: new Int32Array(cells), stamp: 0 };
+  const list = () => new Float64Array(cells);
+  grid = { cells, sum: list(), sx: list(), sy: list(), flat: list(), finger: list(), index: new Int32Array(cells), row: new Float64Array(4096) };
 }
 
-function layGrid(groups, fingers, palm, width, height) {
-  const cell = clamp(palm / 26, 4, 12), melt = palm * 0.075, reach = melt * 4;
-  const columns = Math.ceil(width / cell) + 1, rows = Math.ceil(height / cell) + 1;
-  ensure(columns * rows);
-  const { sum, sx, sy, fat, finger, near, nx, ny, nr, mark, index } = grid;
-  sum.fill(0); sx.fill(0); sy.fill(0); fat.fill(0); finger.fill(1e4);
+function layGrid(spots, fingers, palm, width, height) {
+  const cell = clamp(palm / 30, 3, 12), T = SOFT * palm * palm;
+  const reach = r => Math.sqrt(r * r + 9 * T);
+  // Only cover the part of the picture that has slime in it.
+  let x1 = 1e9, y1 = 1e9, x2 = -1e9, y2 = -1e9;
+  for (const [x, y, r] of spots) {
+    const far = reach(r);
+    x1 = Math.min(x1, x - far); x2 = Math.max(x2, x + far);
+    y1 = Math.min(y1, y - far); y2 = Math.max(y2, y + far);
+  }
+  const room = palm * 1.5;
+  const cut = x1 < -room || y1 < -room || x2 > width + room || y2 > height + room;
+  const left = Math.floor(Math.max(x1, -room) / cell), top = Math.floor(Math.max(y1, -room) / cell);
+  const columns = Math.max(2, Math.ceil(Math.min(x2, width + room) / cell) - left + 1);
+  const rows = Math.max(2, Math.ceil(Math.min(y2, height + room) / cell) - top + 1);
+  const cells = columns * rows;
+  ensure(cells);
+  const { sum, sx, sy, flat, finger, index, row } = grid;
+  for (const list of [sum, sx, sy, flat]) list.fill(0, 0, cells);
+  finger.fill(palm * 0.2, 0, cells);
+  index.fill(-1, 0, cells);
 
-  // Visit every corner of the grid that is close to a limb.
-  const visit = ([x1, y1, r1, x2, y2, r2], extra, found) => {
-    const wide = Math.max(r1, r2) + extra, dx = x2 - x1, dy = y2 - y1, long = dx * dx + dy * dy || 1e-6;
-    // On a cone, the nearest spot is a little nearer to the fat end.
-    const slope = clamp((r1 - r2) / Math.sqrt(long), -0.95, 0.95), lean = slope / Math.sqrt(1 - slope * slope) / long;
-    const left = Math.max(0, Math.ceil((Math.min(x1, x2) - wide) / cell)), right = Math.min(columns - 1, Math.floor((Math.max(x1, x2) + wide) / cell));
-    const top = Math.max(0, Math.ceil((Math.min(y1, y2) - wide) / cell)), bottom = Math.min(rows - 1, Math.floor((Math.max(y1, y2) + wide) / cell));
-    for (let j = top; j <= bottom; j++) for (let i = left; i <= right; i++) {
-      const px = i * cell - x1, py = j * cell - y1;
-      let t = (px * dx + py * dy) / long;
-      t = Math.max(0, Math.min(1, t - Math.abs(px * dy - py * dx) * lean));
-      const gx = px - dx * t, gy = py - dy * t, r = r1 + (r2 - r1) * t;
-      found(j * columns + i, Math.sqrt(gx * gx + gy * gy) - r, gx, gy, r);
-    }
-  };
-  for (const limbs of groups) {
-    const stamp = ++grid.stamp, touched = [];
-    for (const limb of limbs) visit(limb, reach, (at, gap, gx, gy, r) => {
-      if (gap > reach) return;
-      if (mark[at] !== stamp) { mark[at] = stamp; touched.push(at); near[at] = 1e9; }
-      if (gap < near[at]) { near[at] = gap; nx[at] = gx / Math.max(r, 1); ny[at] = gy / Math.max(r, 1); nr[at] = r; }
-    });
-    // Add this rope to the others. Adding is what melts them together.
-    for (const at of touched) {
-      const w = Math.exp(-near[at] / melt);
-      sum[at] += w; sx[at] += nx[at] * w; sy[at] += ny[at] * w; fat[at] += nr[at] * w;
+  // Every spot adds a soft hill. Adding hills together can't leave a crease.
+  for (const [x, y, r, f, weight] of spots) {
+    const far = reach(r), px = x / cell - left, py = y / cell - top, n = far / cell;
+    const i1 = Math.max(0, Math.ceil(px - n)), i2 = Math.min(columns - 1, Math.floor(px + n));
+    const j1 = Math.max(0, Math.ceil(py - n)), j2 = Math.min(rows - 1, Math.floor(py + n));
+    for (let i = i1; i <= i2; i++) row[i] = Math.exp(-(((i - px) * cell) ** 2) / T);
+    const high = weight * Math.exp(r * r / T);
+    for (let j = j1; j <= j2; j++) {
+      const dy = (j - py) * cell, line = high * Math.exp(-dy * dy / T);
+      for (let i = i1, at = j * columns + i1; i <= i2; i++, at++) {
+        const w = line * row[i];
+        sum[at] += w; sx[at] += w * (i - px) * cell; sy[at] += w * dy; flat[at] += w * f;
+      }
     }
   }
-  for (const limb of fingers) visit(limb, palm * 0.2, (at, gap) => { if (gap < finger[at]) finger[at] = gap; });
+  for (const [ax, ay, r, bx, by] of fingers) {
+    const dx = bx - ax, dy = by - ay, long = dx * dx + dy * dy || 1e-6, wide = r + palm * 0.2;
+    const i1 = Math.max(0, Math.ceil((Math.min(ax, bx) - wide) / cell - left)), i2 = Math.min(columns - 1, Math.floor((Math.max(ax, bx) + wide) / cell - left));
+    const j1 = Math.max(0, Math.ceil((Math.min(ay, by) - wide) / cell - top)), j2 = Math.min(rows - 1, Math.floor((Math.max(ay, by) + wide) / cell - top));
+    for (let j = j1; j <= j2; j++) for (let i = i1; i <= i2; i++) {
+      const px = (i + left) * cell - ax, py = (j + top) * cell - ay, t = clamp((px * dx + py * dy) / long, 0, 1), at = j * columns + i;
+      finger[at] = Math.min(finger[at], Math.hypot(px - dx * t, py - dy * t) - r);
+    }
+  }
 
-  // Turn the squares that hold slime into triangles.
+  // For each corner: which way it slopes, and how thick the slime is there.
   const corners = [], triangles = [];
-  index.fill(-1);
-  const corner = (i, j) => {
-    const at = j * columns + i;
+  let volume = 0;
+  // Below 0 is inside the slime.
+  const edge = at => {
+    if (!(sum[at] > 0)) return 1e6;
+    const g = Math.hypot(sx[at], sy[at]) / sum[at], h = T * Math.log(sum[at]) + g * g;
+    return g - Math.sign(h) * Math.sqrt(Math.abs(h));
+  };
+  const corner = at => {
     if (index[at] < 0) {
       index[at] = corners.length / 7;
-      const w = sum[at];
-      if (w > 0) corners.push(i * cell, j * cell, sx[at] / w, sy[at] / w, -melt * Math.log(w), Math.max(1, fat[at] / w), finger[at]);
-      else corners.push(i * cell, j * cell, 0, 0, reach, melt, finger[at]);
+      const w = sum[at], gx = sx[at] / w, gy = sy[at] / w, i = at % columns;
+      corners.push((i + left) * cell, ((at - i) / columns + top) * cell, gx, gy, T * Math.log(w) + gx * gx + gy * gy, (flat[at] / w) ** 2, finger[at]);
     }
     return index[at];
   };
-  const enough = Math.exp(-3);          // far outside, there is nothing to draw
-  for (let j = 0; j < rows - 1; j++) for (let i = 0; i < columns - 1; i++) {
-    const at = j * columns + i;
-    if (sum[at] < enough && sum[at + 1] < enough && sum[at + columns] < enough && sum[at + columns + 1] < enough) continue;
-    const a = corner(i, j), b = corner(i + 1, j), c = corner(i, j + 1), d = corner(i + 1, j + 1);
-    triangles.push(a, b, c, b, d, c);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < columns; i++) {
+    const at = j * columns + i, w = sum[at];
+    if (w > 1) volume += 2 * Math.sqrt(T * Math.log(w)) / (flat[at] / w) ** 2 * cell * cell;
+    if (i === columns - 1 || j === rows - 1) continue;
+    const b = at + 1, c = at + columns, d = c + 1;
+    if (!(w > 0 && sum[b] > 0 && sum[c] > 0 && sum[d] > 0)) continue;
+    if (Math.min(edge(at), edge(b), edge(c), edge(d)) > Math.max(cell * 1.6, palm * 0.17)) continue;     // nothing to draw here
+    triangles.push(corner(at), corner(b), corner(c), corner(b), corner(d), corner(c));
   }
-  // Is a finger covering this spot?
-  const covered = (x, y) => finger[Math.round(clamp(y / cell, 0, rows - 1)) * columns + Math.round(clamp(x / cell, 0, columns - 1))] < 2;
-  return { corners, triangles, covered };
+  // Is this spot outside the slime, or behind a finger?
+  const covered = (x, y) => {
+    const i = Math.round(x / cell - left), j = Math.round(y / cell - top);
+    if (i < 0 || j < 0 || i >= columns || j >= rows) return true;
+    return finger[j * columns + i] < 2 || edge(j * columns + i) > -2;
+  };
+  return { corners, triangles, covered, volume: cut ? 0 : volume / palm ** 3 };
 }
 
 const GLITTER = [[1, 0.86, 0.55], [1, 0.62, 0.86], [0.72, 0.85, 1], [0.95, 0.9, 1]];
@@ -2478,7 +2645,15 @@ function drawSlime(s, look, width = frame.w, height = frame.h, sharp = detail) {
     const r = s.r[i];
     if (r > S * 0.1) drawShadow(s.x[i] - r * 0.1, s.y[i] + r * 0.3, r * 1.45, r * 1.4, 0.075 * s.fade);
   }
-  const { corners, triangles, covered } = layGrid(slimeLimbs(s), s === slime ? fingersInFront() : [], S, width, height);
+  const live = s === slime && !!stream, fingers = live ? fingersInFront() : [];
+  let shape = layGrid(slimeSpots(s), fingers, S, width, height);
+  // Measured too much or too little slime? Correct it before drawing.
+  for (let i = 0; live && i < 2 && shape.volume && Math.abs(shape.volume / AMOUNT - 1) > 0.015; i++) {
+    s.scale = clamp(s.scale * (AMOUNT / shape.volume) ** 0.4, 0.5, 1.6);
+    shape = layGrid(slimeSpots(s), fingers, S, width, height);
+  }
+  const { corners, triangles, covered, volume } = shape;
+  s.volume = volume;
   gl.disable(gl.DEPTH_TEST);
 
   const { program: chip, spots: at } = slimeChip;
@@ -2491,6 +2666,7 @@ function drawSlime(s, look, width = frame.w, height = frame.h, sharp = detail) {
   gl.uniform1f(at.uFade, s.fade);
   gl.uniform1f(at.uPalm, S);
   gl.uniform1f(at.uSpin, s.spin);
+  gl.uniform3fv(at.uDents, [s.x[0], s.y[0], s.press[0], s.x[LAST], s.y[LAST], s.press[1]]);
   gl.uniform1f(at.uSee, videoIsReady && stream && s === slime ? 1 : 0);
   gl.bindBuffer(gl.ARRAY_BUFFER, slimeCorners);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(corners), gl.STREAM_DRAW);
@@ -2505,7 +2681,7 @@ function drawSlime(s, look, width = frame.w, height = frame.h, sharp = detail) {
   const place = (t, a, out) => {        // a spot inside the rope that moves along with it
     let i = Math.min(DOTS - 2, Math.floor(t * (DOTS - 1)));
     if (s.broken && i === HALF - 1) i--;
-    const f = clamp(t * (DOTS - 1) - i, 0, 1), r = blend(s.r[i], s.r[i + 1], f) * out;
+    const f = clamp(t * (DOTS - 1) - i, 0, 1), r = blend(s.r[i], s.r[i + 1], f) * out * s.scale;
     return { x: blend(s.x[i], s.x[i + 1], f) + Math.cos(a + s.spin) * r, y: blend(s.y[i], s.y[i + 1], f) + Math.sin(a + s.spin) * r, r: blend(s.r[i], s.r[i + 1], f) };
   };
   if (look.look === 2) for (const g of s.glitter) {
@@ -2545,24 +2721,24 @@ function poseSlime(s, width, height, palm, wide, seconds) {
   s.fade = 1;
   s.fresh = false;
   s.grip = [1, 1];
-  s.ends = [-1, 1].map(way => ({ x: width / 2 + way * wide, y: height * 0.4 }));
-  s.pull = 8 * THICK / (DOTS * DOTS) * palm * 0.42;
-  pullRope(s, seconds);
+  const goals = [-1, 1].map(way => ({ x: width / 2 + way * wide, y: height * 0.4 }));
+  s.long = [0, 1].map(() => wide / palm * 1.2);
+  pullRope(s, goals, FALL * palm * seconds, seconds);
   const part = 1 - Math.exp(-3 * seconds);
   for (let i = 0; i < DOTS; i++) {
-    const m = Math.abs(2 * i / (DOTS - 1) - 1);
-    s.r[i] = blend(s.r[i], palm * (0.3 + 0.27 * m ** 2.2), part);
+    const m = Math.abs(2 * i / LAST - 1);
+    s.r[i] = blend(s.r[i], palm * (0.32 + 0.25 * m ** 2.2), part);
   }
 }
 
 function drawSmallSlime(look, page) {
   const w = canvas.width = page.width, h = canvas.height = page.height;
   startPicture(w, h);
-  const s = newSlime(w / 2, h * 0.4);
+  const s = newSlime(w / 2, h * 0.4, 60);
   for (let i = 0; i < 60; i++) poseSlime(s, w, h, 112, 82, 0.1);
   for (const b of s.bubbles) b.grown = 1;
   for (const g of s.glitter) g.size *= 1.3;
-  s.drips = [{ x: w / 2 + 8, y: h * 0.86, top: { x: w / 2 + 6, y: h * 0.62 }, r: 0.1, long: 1, neck: 1, falling: false }];
+  s.drips = [{ x: w / 2 + 8, y: h * 0.86, top: { x: w / 2 + 6, y: h * 0.62 }, r: 0.1, long: 1, neck: 1, back: false }];
   drawSlime(s, look, w, h, 1);
   page.getContext("2d").drawImage(canvas, 0, 0);
 }
@@ -2786,16 +2962,17 @@ function newWax() {
 // Bring back a fresh blob.
 let settling = 0;        // seconds until the slime is still (camera off)
 function freshSlime(still = calm.matches) {
-  const held = grips.filter(g => g.on);
-  slime = newSlime();
+  const seen = grips.filter(g => g.on);
+  for (const grip of grips) { grip.holding = false; grip.front = 0; }
   if (stream) {
-    // Start again between your hands.
-    if (held.length) slime.fresh = true;
+    // A new blob appears between your hands, or floats until it sees one.
+    if (!seen.length) { slime = newSlime(); return; }
+    const x = seen.reduce((sum, g) => sum + g.hand.x, 0) / seen.length;
+    const y = seen.reduce((sum, g) => sum + g.hand.y, 0) / seen.length;
+    slime = newSlime(x, y, seen[0].hand.size);
     return;
   }
-  slime.x.fill(frame.w / 2);
-  slime.y.fill(frame.h * 0.4);
-  slime.r.fill(150);
+  slime = newSlime(frame.w / 2, frame.h * 0.4, 235);
   if (still) {
     for (let i = 0; i < 80; i++) poseSlime(slime, frame.w, frame.h, 235, 215, 0.1);
     if (mode === "slimes") drawEverything();
