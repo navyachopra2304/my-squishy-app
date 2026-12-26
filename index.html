@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Squishy Donut</title>
+<title>Wax Squishies</title>
 
 <!--
   PRIVACY RULE (called a "Content Security Policy").
@@ -29,27 +29,39 @@
   body {
     margin: 0;
     min-height: 100vh;
-    padding: 20px 16px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 16px;
+    padding: 20px;
     background: #ffe3e8;
     color: #5a1f2e;
     font-family: ui-rounded, "Arial Rounded MT Bold", "Nunito", system-ui, sans-serif;
+  }
+
+  h1 { margin: 0 0 16px; font-size: clamp(1.6rem, 4vw, 2.2rem); line-height: 1.1; text-align: center; }
+  h2 { margin: 0; font-size: 1.3rem; line-height: 1.2; }
+  p  { margin: 0; line-height: 1.45; }
+
+  /* Two columns: big webcam on the left, panel on the right. */
+  main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 24px;
+    align-items: start;
+    max-width: 1320px;
+    margin: 0 auto;
+  }
+
+  #play {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
     text-align: center;
   }
 
-  h1 { margin: 0; font-size: clamp(1.7rem, 5vw, 2.6rem); line-height: 1.1; }
-  p  { margin: 0; line-height: 1.45; }
-
-  /* The stage holds the video, with the donut drawing on top of it. */
+  /* The stage holds the video, with the squishy drawn on top of it. */
   #stage {
     position: relative;
-    /* Fits the screen's width, and leaves room for the text and button. */
-    width: min(100%, 900px, calc((100vh - 260px) * var(--shape, 1.7778)));
-    min-width: min(100%, 260px);
+    /* Fills its column, but stays short enough to fit on the screen. */
+    width: min(100%, max(260px, (100vh - 270px) * var(--shape, 1.7778)));
     aspect-ratio: var(--shape, 1.7778);
     border-radius: 24px;
     overflow: hidden;
@@ -57,8 +69,8 @@
   }
 
   /* scaleX(-1) flips left and right, like a mirror.
-     Both layers are flipped, so the donut stays on your hand. */
-  video, canvas {
+     Both layers are flipped, so the squishy stays on your hand. */
+  video, #canvas {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -67,48 +79,113 @@
   }
 
   #message { min-height: 3em; max-width: 36em; font-size: 1.1rem; }
+  #buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+  small    { max-width: 40em; font-size: 0.9rem; }
 
   button {
-    padding: 14px 30px;
-    border: 0;
+    padding: 14px 28px;
+    border: 3px solid #b3224a;
     border-radius: 999px;
     background: #b3224a;
     color: white;
     font: inherit;
-    font-size: 1.15rem;
+    font-size: 1.1rem;
     cursor: pointer;
   }
-  button:hover { background: #961a3c; }
+  button:hover { background: #961a3c; border-color: #961a3c; }
   button:focus-visible { outline: 4px solid #5a1f2e; outline-offset: 3px; }
-  button:disabled { background: #8a5a66; cursor: wait; }
+  button:disabled { background: #8a5a66; border-color: #8a5a66; cursor: wait; }
+  #mute { background: transparent; color: #961a3c; }
+  #mute:hover { background: #ffd0d9; }
 
-  small { max-width: 40em; font-size: 0.9rem; }
+  /* The "Pick your squishy" panel */
+  #panel {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 20px;
+    border-radius: 24px;
+    background: #fff6ee;
+  }
+  #reset { width: 100%; padding: 18px; font-size: 1.35rem; }
+
+  #choices { display: grid; gap: 8px; }
+  #choices label {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 5px 12px 5px 6px;
+    border: 3px solid transparent;
+    border-radius: 18px;
+    cursor: pointer;
+  }
+  #choices label:hover { background: #ffe9e4; }
+  #choices canvas { width: 70px; height: 70px; flex: none; }
+  /* The real radio button is invisible, but still works with a keyboard. */
+  #choices input { position: absolute; opacity: 0; pointer-events: none; }
+  /* The chosen squishy gets a border and a pink background. */
+  #choices label:has(input:checked) { border-color: #b3224a; background: #ffd0d9; }
+  #choices label:has(input:focus-visible) { outline: 4px solid #5a1f2e; outline-offset: 2px; }
+
+  /* Phones and narrow windows: the panel goes below the webcam. */
+  @media (max-width: 760px) {
+    body { padding: 16px; }
+    main { grid-template-columns: minmax(0, 1fr); }
+    #stage { width: min(100%, max(200px, 60vh * var(--shape, 1.7778))); }
+    #choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    #choices label {
+      flex-direction: column;
+      gap: 4px;
+      padding: 6px 4px 8px;
+      text-align: center;
+      font-size: 0.95rem;
+      line-height: 1.2;
+    }
+  }
 </style>
 </head>
 
 <body>
-  <h1>Squishy Donut</h1>
+  <h1>Wax Squishies</h1>
 
-  <div id="stage">
-    <!-- "playsinline" stops iPhones from opening the video full screen -->
-    <video id="video" autoplay muted playsinline aria-hidden="true"></video>
-    <canvas id="canvas" width="1280" height="720" role="img"
-            aria-label="A strawberry donut that follows your hand"></canvas>
-  </div>
+  <main>
+    <section id="play" aria-label="Webcam">
+      <div id="stage">
+        <!-- "playsinline" stops iPhones from opening the video full screen -->
+        <video id="video" autoplay muted playsinline aria-hidden="true"></video>
+        <canvas id="canvas" width="1280" height="720" role="img"></canvas>
+      </div>
 
-  <!-- role="status" makes screen readers read out new messages -->
-  <p id="message" role="status">Press Start, then hold up your open hand.</p>
-  <button id="button" type="button">Start</button>
-  <small>Your video stays on this device. It is never uploaded or saved.</small>
+      <!-- role="status" makes screen readers read out new messages -->
+      <p id="message" role="status">Press Start, then hold up your open hand.</p>
+      <div id="buttons">
+        <button id="button" type="button">Start</button>
+        <button id="mute" type="button">Mute sound</button>
+      </div>
+      <small>Your video stays on this device. It is never uploaded or saved.</small>
+    </section>
+
+    <section id="panel" aria-labelledby="panel-title">
+      <h2 id="panel-title">Pick your squishy</h2>
+      <!-- The JavaScript fills this list in -->
+      <div id="choices" role="radiogroup" aria-labelledby="panel-title"></div>
+      <button id="reset" type="button">Reset</button>
+    </section>
+  </main>
 
 <script type="module">
 /* ============================================================
    1. SETTINGS - fun numbers to play with!
    ============================================================ */
-const DONUT_SIZE  = 1.0;   // bigger number = bigger donut
-const BOUNCE      = 200;   // how strongly it springs back
-const WOBBLE_STOP = 8;     // smaller = wobbles for longer
-const FOLLOW      = 22;    // how quickly it chases your hand
+const SQUISHY_SIZE = 1.0;   // bigger number = bigger squishy
+const BOUNCE       = 200;   // how strongly it springs back
+const WOBBLE_STOP  = 8;     // smaller = wobbles for longer
+const FOLLOW       = 22;    // how quickly it chases your hand
+const LOUDNESS     = 0.8;   // crunch volume, from 0 to 1
+
+// How much wax is gone after 0, 1, 2, 3, 4 and 5 squeezes (1 = all of it).
+// Make the list longer if you want the wax to last for more squeezes.
+const WAX_GONE = [0, 0.12, 0.32, 0.55, 0.78, 1];
 
 // Where the hand tracker is downloaded from. We use exactly version 0.10.21
 // on purpose: newer versions can send usage statistics to Google.
@@ -118,12 +195,14 @@ const HAND_MODEL = "https://storage.googleapis.com/mediapipe-models/hand_landmar
 /* ============================================================
    2. THINGS WE NEED TO REMEMBER
    ============================================================ */
-const stage   = document.getElementById("stage");
-const video   = document.getElementById("video");
-const canvas  = document.getElementById("canvas");
-const message = document.getElementById("message");
-const button  = document.getElementById("button");
-const ctx     = canvas.getContext("2d");   // our "paintbrush"
+const find    = id => document.getElementById(id);
+const stage   = find("stage");
+const video   = find("video");
+const canvas  = find("canvas");
+const message = find("message");
+const button  = find("button");
+const ctx     = canvas.getContext("2d");              // our "paintbrush"
+const waxCanvas = document.createElement("canvas");   // a hidden page to draw wax on
 
 let handTracker = null;    // MediaPipe, once it has loaded
 let stream = null;         // the camera, while it is on
@@ -131,23 +210,32 @@ let lastVideoTime = -1;    // so we only check each video picture once
 let lastFrameTime = 0;
 let lastHandTime = 0;      // when we last saw a hand
 let hand = null;           // the newest hand measurements (or null)
+let handWasOpen = false;   // a squeeze only counts after an open hand
 
-// The donut. "facing" and "up" are 3D arrows describing how it is tilted.
-const donut = {
-  x: 640, y: 360, size: 330,
-  facing: { x: 0.12, y: -0.42, z: -0.9 },   // the way the icing points
-  up:     { x: 0.1,  y: -0.9,  z: 0.42 },   // towards your fingers
-  squash: 0,        // 0 = normal, 1 = fully squashed
-  squashSpeed: 0,
-  visible: 1        // 0 = hidden, 1 = fully shown
-};
+let chosen;                // the squishy you picked
+let wax;                   // its wax shell
+let crumbs = [];           // bits of wax that are falling
+
+// Where the squishy is, and how it is tilted.
+// "facing" and "up" are 3D arrows.
+const pose = { squash: 0, squashSpeed: 0, visible: 1 };
+function restInMiddle() {
+  Object.assign(pose, {
+    x: canvas.width / 2, y: canvas.height / 2,
+    size: Math.min(canvas.width, canvas.height) * 0.62,
+    facing: unit({ x: 0.12, y: -0.36, z: -0.9 }),   // the way its front points
+    up:     unit({ x: 0.08, y: -0.9,  z: -0.36 }),  // towards your fingers
+    squash: 0,        // 0 = normal, 1 = fully squashed
+    squashSpeed: 0,
+    visible: 1        // 0 = hidden, 1 = fully shown
+  });
+}
 
 /* ============================================================
    3. SMALL MATHS HELPERS
    ============================================================ */
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const minus = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
-const dot   = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
 const size  = a => Math.hypot(a.x, a.y, a.z);
 const scale = (a, n) => ({ x: a.x * n, y: a.y * n, z: a.z * n });
 const unit  = a => scale(a, 1 / (size(a) || 1));     // same arrow, length 1
@@ -161,6 +249,12 @@ const blend = (a, b, amount) => a + (b - a) * amount;
 const blendArrow = (a, b, amount) => unit({
   x: blend(a.x, b.x, amount), y: blend(a.y, b.y, amount), z: blend(a.z, b.z, amount)
 });
+const random = (low, high) => blend(low, high, Math.random());
+
+// Colours are [hue, saturation, lightness]. This mixes two of them.
+// (Hue goes round in a circle, so -8 is the same pinky red as 352.)
+const mix = (a, b, t) =>
+  `hsl(${blend(a[0], b[0], t)} ${blend(a[1], b[1], t)}% ${blend(a[2], b[2], t)}%)`;
 
 function say(text) {
   if (message.textContent !== text) message.textContent = text;
@@ -173,6 +267,7 @@ button.addEventListener("click", () => stream ? stop() : start());
 
 async function start() {
   button.disabled = true;
+  wakeSound();
 
   // Step A: ask for the camera.
   say("Please allow the camera when your browser asks.");
@@ -193,12 +288,13 @@ async function start() {
   // If the camera is unplugged or switched off later, tell the user.
   stream.getVideoTracks()[0].addEventListener("ended", () =>
     stop("The camera stopped. Check it is connected, then press Start again."));
-  donut.visible = 0;
+  pose.visible = 0;
+  drawEverything();
 
   // Step B: load the hand tracker (only needed the first time).
   try {
     if (!handTracker) {
-      say("Warming up the donut. The first time can take a little while.");
+      say("Warming up the squishy. The first time can take a little while.");
       handTracker = await loadHandTracker();
     }
   } catch (error) {
@@ -210,6 +306,7 @@ async function start() {
 
   button.textContent = "Stop";
   button.disabled = false;
+  handWasOpen = false;
   lastHandTime = lastFrameTime = performance.now();
   say("Hold up your open hand.");
   requestAnimationFrame(everyFrame);
@@ -221,7 +318,9 @@ function stop(text = "Camera is off. Press Start to play again.") {
   hand = null;
   video.srcObject = null;
   lastVideoTime = -1;
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  crumbs = [];
+  restInMiddle();
+  drawEverything();
   button.textContent = "Start";
   button.disabled = false;
   say(text);
@@ -285,17 +384,33 @@ function everyFrame(now) {
     if (hand) lastHandTime = now;
   }
 
+  // One squeeze = an open hand that then closes.
   if (hand) {
-    say(hand.closed > 0.6 ? "Squish! Now open your hand."
-                          : "Close your hand to squash the donut.");
+    if (hand.closed < 0.35) handWasOpen = true;
+    if (hand.closed > 0.6 && handWasOpen) {
+      handWasOpen = false;
+      crackWax();
+    }
+    say(hint());
   } else if (now - lastHandTime > 900) {
     say("I can't see your hand. Hold it up to the camera, in good light.");
   }
 
-  moveDonut(seconds);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  drawDonut();
+  moveSquishy(seconds);
+  moveCrumbs(seconds);
+  drawEverything();
   requestAnimationFrame(everyFrame);
+}
+
+function hint() {
+  const left = WAX_GONE.length - 1 - wax.squeezes;
+  const isClosed = hand.closed > 0.6;
+  if (left === 0) {
+    return isClosed ? "Squish! Now open your hand."
+                    : "All the wax is gone! Keep squishing, or press Reset for new wax.";
+  }
+  if (isClosed) return wax.squeezes ? "Crunch! Now open your hand." : "Open your hand to begin.";
+  return `Close your hand to crack the wax. ${left} ${left === 1 ? "squeeze" : "squeezes"} to go.`;
 }
 
 /* ============================================================
@@ -318,7 +433,7 @@ function measureHand(landmarks) {
   // Which way the hand points, and which way the palm faces
   const up = unit(minus(p[9], p[0]));
   let facing = unit(cross(up, minus(p[17], p[5])));
-  if (facing.z > 0) facing = scale(facing, -1);        // icing always faces us
+  if (facing.z > 0) facing = scale(facing, -1);        // its front always faces us
   facing = unit({ x: facing.x, y: facing.y, z: Math.min(facing.z, -0.5) });
 
   // Is the hand open? Compare wrist-to-fingertip with wrist-to-knuckle.
@@ -332,151 +447,626 @@ function measureHand(landmarks) {
 }
 
 /* ============================================================
-   7. MOVING THE DONUT
+   7. MOVING THE SQUISHY AND THE CRUMBS
    ============================================================ */
-function moveDonut(seconds) {
+function moveSquishy(seconds) {
   if (hand) {
-    // If the donut was hidden, jump to the hand. Otherwise glide to it.
-    const amount = donut.visible < 0.05 ? 1 : 1 - Math.exp(-FOLLOW * seconds);
-    donut.x = blend(donut.x, hand.x, amount);
-    donut.y = blend(donut.y, hand.y, amount);
-    donut.size = blend(donut.size, hand.size * DONUT_SIZE, amount);
-    donut.up = blendArrow(donut.up, hand.up, amount);
-    donut.facing = blendArrow(donut.facing, hand.facing, amount);
+    // If the squishy was hidden, jump to the hand. Otherwise glide to it.
+    const amount = pose.visible < 0.05 ? 1 : 1 - Math.exp(-FOLLOW * seconds);
+    pose.x = blend(pose.x, hand.x, amount);
+    pose.y = blend(pose.y, hand.y, amount);
+    pose.size = blend(pose.size, hand.size * SQUISHY_SIZE, amount);
+    pose.up = blendArrow(pose.up, hand.up, amount);
+    pose.facing = blendArrow(pose.facing, hand.facing, amount);
   }
 
   // Fade in when there is a hand, and fade out when there isn't.
-  donut.visible = clamp(donut.visible + (hand ? 6 : -4) * seconds, 0, 1);
+  pose.visible = clamp(pose.visible + (hand ? 6 : -4) * seconds, 0, 1);
 
-  // A pretend spring pulls the squash towards the hand's "closed" amount.
+  // Wax is stiff, so the more of it is left, the less the squishy squashes.
+  const waxLeft = 1 - WAX_GONE[wax.squeezes];
+  const target = hand ? hand.closed * (1 - 0.6 * waxLeft) : 0;
+
+  // A pretend spring pulls the squash towards that target.
   // It goes a bit too far and comes back, and that is the bounce!
-  const target = hand ? hand.closed : 0;
   const steps = 4;                       // small steps keep the spring steady
   for (let i = 0; i < steps; i++) {
-    const pull = (target - donut.squash) * BOUNCE;
-    const drag = donut.squashSpeed * WOBBLE_STOP;
-    donut.squashSpeed += (pull - drag) * seconds / steps;
-    donut.squash += donut.squashSpeed * seconds / steps;
+    const pull = (target - pose.squash) * BOUNCE;
+    const drag = pose.squashSpeed * WOBBLE_STOP;
+    pose.squashSpeed += (pull - drag) * seconds / steps;
+    pose.squash += pose.squashSpeed * seconds / steps;
   }
-  donut.squash = clamp(donut.squash, -0.6, 1.3);
+  pose.squash = clamp(pose.squash, -0.6, 1.3);
+}
+
+function moveCrumbs(seconds) {
+  for (const c of crumbs) {
+    c.speedY += c.gravity * seconds;     // gravity pulls them down faster and faster
+    c.x += c.speedX * seconds;
+    c.y += c.speedY * seconds;
+    c.turn += c.spin * seconds;
+    c.flip += c.spin * 1.3 * seconds;
+  }
+  crumbs = crumbs.filter(c => c.y < canvas.height + c.size);   // forget the ones off screen
 }
 
 /* ============================================================
-   8. DRAWING THE DONUT
-   We stack lots of thin rings, from the back to the front,
-   like a pile of paper hoops. Together they look 3D.
+   8. THE SQUISHIES
+   Each one is made of puffy layers. A layer has:
+     radius  - how far the edge is from the middle, at each angle.
+               "c" is 1 at the widest part and 0 at the very top.
+     hole    - the same, for the edge of a hole (donut only)
+     depth   - how thick it is          lift - how high up it starts
+     colours - from the bottom edge to the top
+   "details" draws the little extras, like sprinkles.
    ============================================================ */
-const RING = 0.37;   // from the donut's middle to the middle of the dough
-const TUBE = 0.21;   // how fat the dough is
+const wave = a => 0.9 + 0.07 * Math.sin(a * 7) + 0.05 * Math.sin(a * 4 + 1);   // drippy icing
 
-// Sprinkles: [angle, how far across the icing (-1 to 1), direction, colour]
-const SPRINKLE_COLOURS = ["#fff7e8", "#ffd34d", "#7fd8c4", "#c8324f", "#8fc7f5"];
-const sprinkles = Array.from({ length: 34 }, (_, i) => [
-  i / 34 * Math.PI * 2,
-  [-0.45, 0.4, -0.05, 0.62, -0.25, 0.2][i % 6],
-  i * 2.4,
-  SPRINKLE_COLOURS[i % 5]
-]);
+// A rounded box or oval. A bigger "corner" number means squarer corners.
+const roundBox = (a, w, h, corner) =>
+  (Math.abs(Math.cos(a) / w) ** corner + Math.abs(Math.sin(a) / h) ** corner) ** (-1 / corner);
 
-function drawDonut() {
-  if (donut.visible <= 0) return;
-  const s = donut.squash;
+const peachEdge = a => 0.47 * (1 - 0.13 * Math.exp(-(((a - Math.PI / 2) / 0.26) ** 2)));
+const pearEdge  = a => 0.39 + 0.19 * Math.max(0, Math.sin(a)) ** 3;
 
-  // Three arrows: across the donut, up it, and out of the icing
-  const out = donut.facing;
-  const side = unit(cross(donut.up, out));
-  const up = cross(out, side);
-
-  // Squashing makes it shorter, wider and fatter, and closes the hole.
-  const wide = donut.size * (1 + 0.2 * s);
-  const tall = donut.size * (1 - 0.42 * s);
-  const deep = donut.size * (1 + 0.35 * s);
-  const hole = 1 - 0.65 * s;
-
-  // Lie the paintbrush flat on the donut, at some height above its middle.
-  const layFlat = height => ctx.transform(
-    side.x * wide, side.y * wide, up.x * tall, up.y * tall,
-    out.x * deep * height, out.y * deep * height);
-
-  // Draw one ring. "wavy" is for the drippy icing edge.
-  function ring(height, thick, colour, wavy) {
-    ctx.save();
-    layFlat(height);
-    ctx.beginPath();
-    for (const edge of [1, -1]) {          // outer edge, then the hole
-      for (let i = 0; i <= 72; i++) {
-        const a = i / 72 * Math.PI * 2;
-        const wave = wavy ? 0.9 + 0.07 * Math.sin(a * 7) + 0.05 * Math.sin(a * 4 + 1) : 1;
-        let r = RING + edge * thick * wave;
-        // Lumps bulge out between your fingers when squashed.
-        r *= edge === 1 ? 1 + 0.07 * s * Math.sin(a * 6) : hole;
-        ctx[i ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r);
+const SQUISHIES = [
+  {
+    name: "Strawberry donut",
+    wax: [345, 80, 85],
+    face: { x: 0, y: -0.36, size: 0.72 },
+    layers: [
+      { radius: (a, c) => 0.35 + 0.22 * c, hole: (a, c) => 0.35 - 0.22 * c,
+        depth: 0.21, colours: [[30, 70, 44], [36, 78, 70]], waxed: true },
+      { radius: (a, c) => 0.35 + 0.22 * c * wave(a), hole: (a, c) => 0.35 - 0.22 * c * wave(a),
+        depth: 0.21, lift: 0.025, from: 0.3, colours: [[343, 74, 62], [346, 92, 79]] }
+    ],
+    details(brush) {
+      const colours = ["#fff7e8", "#ffd34d", "#7fd8c4", "#c8324f", "#8fc7f5"];
+      for (let i = 0; i < 34; i++) {
+        const a = i / 34 * Math.PI * 2;
+        const r = 0.35 + 0.21 * [-0.45, 0.4, -0.05, 0.62, -0.25, 0.2][i % 6];
+        const x = Math.cos(a) * r, y = Math.sin(a) * r;
+        if (y < -0.2 && Math.abs(x) < 0.23) continue;      // leave room for the face
+        const dx = Math.cos(i * 2.4) * 0.022, dy = Math.sin(i * 2.4) * 0.022;
+        brush.line([[x - dx, y - dy], [x + dx, y + dy]], colours[i % 5], 0.022);
       }
-      ctx.closePath();
     }
-    ctx.fillStyle = colour;
-    ctx.fill("evenodd");                   // "evenodd" leaves the hole empty
-    ctx.restore();
+  },
+  {
+    name: "Butter stick",
+    wax: [46, 90, 84],
+    face: { x: 0.17, y: 0.03, size: 1 },
+    layers: [
+      { radius: (a, c) => roundBox(a, 0.56 - 0.06 * (1 - c), 0.31 - 0.06 * (1 - c), 7),
+        depth: 0.21, colours: [[42, 85, 55], [49, 97, 72]], waxed: true },
+      { radius: (a, c) => roundBox(a, 0.575 - 0.06 * (1 - c), 0.325 - 0.06 * (1 - c), 7),
+        depth: 0.22, rightEdge: -0.12, colours: [[215, 30, 76], [210, 45, 96]] }   // paper wrapper
+    ],
+    details(brush) {
+      for (const x of [-0.42, -0.32, -0.22]) {
+        brush.line([[x, -0.23], [x, 0], [x, 0.23]], "#7fb2e5", 0.028);
+      }
+    }
+  },
+  {
+    name: "Peach",
+    wax: [18, 95, 85],
+    face: { x: 0, y: -0.08, size: 1.1 },
+    layers: [
+      { radius: (a, c) => peachEdge(a) * (1 - 0.85 * (1 - c)),
+        depth: 0.33, colours: [[-8, 78, 66], [28, 98, 78]], waxed: true }
+    ],
+    details(brush) {
+      brush.line([[0, 0.36], [0.02, 0.29], [0.02, 0.22], [0.005, 0.15]], "hsl(354 65% 60%)", 0.022);
+      for (const way of [-1, 1]) {
+        const leaf = [];
+        for (let i = 0; i <= 20; i++) {
+          const t = i / 10;
+          const along = t < 1 ? t : 2 - t, side = t < 1 ? 1 : -1;
+          leaf.push([way * along * 0.2, 0.33 - along * 0.05 + side * 0.06 * Math.sin(along * Math.PI)]);
+        }
+        brush.fill(leaf, way < 0 ? "hsl(112 45% 47%)" : "hsl(100 50% 56%)");
+      }
+    }
+  },
+  {
+    name: "Sleepy mochi",
+    wax: [275, 60, 88],
+    face: { x: 0, y: -0.04, size: 1.25, sleepy: true },
+    layers: [
+      { radius: (a, c) => roundBox(a, 0.55, 0.42, 2.5) * (1 - 0.8 * (1 - c)),
+        depth: 0.3, colours: [[285, 38, 78], [320, 60, 97]], waxed: true }
+    ],
+    details() {}
+  },
+  {
+    name: "Avocado half",
+    wax: [90, 60, 82],
+    face: { x: 0, y: -0.15, size: 0.78 },
+    layers: [
+      { radius: (a, c) => pearEdge(a) - 0.05 * (1 - c), y: -0.08,
+        depth: 0.18, colours: [[118, 45, 22], [98, 45, 36]], waxed: true },
+      { radius: (a, c) => pearEdge(a) * (0.9 - 0.3 * (1 - c)), y: -0.08,
+        depth: 0.02, lift: 0.18, from: 0, colours: [[84, 60, 58], [62, 85, 80]] },
+      { radius: (a, c) => 0.21 * (1 - 0.85 * (1 - c)), y: -0.14,
+        depth: 0.14, lift: 0.19, from: 0, colours: [[24, 55, 40], [30, 58, 60]], waxed: true }
+    ],
+    details() {}
   }
+];
 
-  ctx.save();
-  ctx.globalAlpha = donut.visible;
-  ctx.translate(donut.x, donut.y);
+/* ============================================================
+   9. DRAWING
+   Everything is drawn flat first, with x and y from about -0.6 to 0.6
+   and a height. "place" then tilts, squashes and moves each point to
+   the right spot on the screen.
+   ============================================================ */
+function makePlacer(squishy, at) {
+  const s = at.squash;
+  // Three arrows: across the squishy, up it, and out of its front
+  const out = at.facing;
+  const side = unit(cross(at.up, out));
+  const up = cross(out, side);
+  // Squashing makes it shorter, wider and fatter.
+  const wide = at.size * (1 + 0.2 * s);
+  const tall = at.size * (1 - 0.42 * s);
+  const deep = at.size * (1 + 0.35 * s);
+  const hasHole = !!squishy.layers[0].hole;
 
-  // Dough: darker at the bottom, golden at the top
-  const layers = 18;
-  for (let i = 0; i <= layers; i++) {
-    const a = (i / layers - 0.5) * Math.PI;
-    const light = 42 + 30 * i / layers;
-    ring(Math.sin(a) * TUBE, Math.cos(a) * TUBE, `hsl(32 72% ${light}%)`, false);
-  }
-
-  // Strawberry icing: covers the top half and sits a little higher
-  for (let i = 0; i < layers; i++) {
-    const t = i / layers;
-    const a = blend(0.3, Math.PI / 2, t);
-    ring(Math.sin(a) * TUBE + 0.025, Math.cos(a) * TUBE,
-         `hsl(345 ${blend(74, 92, t)}% ${blend(62, 79, t)}%)`, true);
-  }
-
-  // Sprinkles and shine both sit on the curved icing.
-  const onIcing = across => Math.sqrt(1 - across * across) * TUBE + 0.03;
-  const distance = across => {
-    const r = RING + across * TUBE;
-    return across < 0 ? blend(r, r * hole, -across) : r;
+  return (x, y, height) => {
+    const r = Math.hypot(x, y);
+    // Lumps bulge out between your fingers when squashed.
+    let stretch = 1 + 0.07 * s * Math.sin(Math.atan2(y, x) * 6) * Math.min(1, r / 0.4);
+    // A donut's hole closes up too.
+    if (hasHole && r < 0.35) stretch *= 1 - 0.65 * s * clamp((0.35 - r) / 0.2, 0, 1);
+    const X = x * stretch * wide, Y = y * stretch * tall, Z = height * deep;
+    return [at.x + side.x * X + up.x * Y + out.x * Z,
+            at.y + side.y * X + up.y * Y + out.y * Z];
   };
-  ctx.lineCap = "round";
-
-  for (const [angle, across, turn, colour] of sprinkles) {
-    ctx.save();
-    layFlat(onIcing(across));
-    ctx.translate(Math.cos(angle) * distance(across), Math.sin(angle) * distance(across));
-    ctx.rotate(turn);
-    ctx.beginPath();
-    ctx.moveTo(-0.022, 0);
-    ctx.lineTo(0.022, 0);
-    ctx.lineWidth = 0.02;
-    ctx.strokeStyle = colour;
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // Two shiny curved marks make the icing look wet.
-  ctx.save();
-  layFlat(onIcing(0.5));
-  ctx.strokeStyle = "rgb(255 255 255 / 0.75)";
-  ctx.lineWidth = 0.035;
-  for (const [from, to] of [[0.75, 1.35], [1.52, 1.6]]) {
-    ctx.beginPath();
-    ctx.arc(0, 0, distance(0.5), from, to);
-    ctx.stroke();
-  }
-  ctx.restore();
-  ctx.restore();
 }
 
-// Show a donut on the page before the camera starts.
-drawDonut();
+function trace(paint, points) {
+  points.forEach(([x, y], i) => paint[i ? "lineTo" : "moveTo"](x, y));
+}
+
+// Draw one puffy layer as a stack of thin slices, from the back to the front,
+// like a pile of paper shapes. Together they look 3D.
+// "extra" makes it a bit bigger all over, which is how we draw the wax.
+function drawLayer(paint, place, layer, colours, extra = 0) {
+  const slices = 22;
+  const start = layer.from ?? -Math.PI / 2;
+  for (let i = 0; i <= slices; i++) {
+    const t = i / slices;
+    const angle = blend(start, Math.PI / 2, t);
+    const c = Math.cos(angle);
+    const height = (layer.lift ?? 0) + Math.sin(angle) * (layer.depth + extra);
+    const edge = (radius, grow) => {
+      const points = [];
+      for (let k = 0; k < 72; k++) {
+        const a = k / 72 * Math.PI * 2 - Math.PI / 2;
+        const r = Math.max(0, radius(a, c) + grow);
+        const x = Math.min(Math.cos(a) * r, layer.rightEdge ?? 9);
+        points.push(place(x, Math.sin(a) * r + (layer.y ?? 0), height));
+      }
+      trace(paint, points);
+      paint.closePath();
+    };
+    paint.beginPath();
+    edge(layer.radius, extra);
+    if (layer.hole) edge(layer.hole, -extra);
+    paint.fillStyle = mix(colours[0], colours[1], t);
+    paint.fill("evenodd");               // "evenodd" leaves the hole empty
+  }
+}
+
+// How high is the surface at this spot? (So details sit on top of it.)
+function surface(squishy, x, y) {
+  let best = 0;
+  for (const layer of squishy.layers) {
+    if (x > (layer.rightEdge ?? 9)) continue;
+    const py = y - (layer.y ?? 0);
+    const r = Math.hypot(x, py), a = Math.atan2(py, x);
+    const angle = a < -Math.PI / 2 ? a + Math.PI * 2 : a;
+    const inHole = layer.hole && r < layer.hole(angle, 0);
+    const outside = c => inHole ? r < layer.hole(angle, c) : r > layer.radius(angle, c);
+    const widest = Math.cos(Math.max(0, layer.from ?? 0));
+    if (outside(widest)) continue;       // this layer isn't here
+    let low = 0, high = widest;          // guess, then halve the gap 8 times
+    for (let i = 0; i < 8; i++) {
+      const middle = (low + high) / 2;
+      if (outside(middle)) low = middle; else high = middle;
+    }
+    best = Math.max(best, (layer.lift ?? 0) + layer.depth * Math.sqrt(1 - low * low));
+  }
+  return best;
+}
+
+// Handy tools for drawing on the surface of a squishy
+function makeBrush(paint, squishy, place, sizeNow, raise = 0.005) {
+  const onSurface = ([x, y]) => place(x, y, surface(squishy, x, y) + raise);
+  return {
+    line(points, colour, width) {
+      paint.beginPath();
+      trace(paint, points.map(onSurface));
+      paint.strokeStyle = colour;
+      paint.lineWidth = width * sizeNow;
+      paint.lineCap = paint.lineJoin = "round";
+      paint.stroke();
+    },
+    fill(points, colour) {
+      paint.beginPath();
+      trace(paint, points.map(onSurface));
+      paint.closePath();
+      paint.fillStyle = colour;
+      paint.fill();
+    }
+  };
+}
+
+const ovalPoints = (x, y, w, h) => Array.from({ length: 20 }, (_, i) =>
+  [x + Math.cos(i / 10 * Math.PI) * w, y + Math.sin(i / 10 * Math.PI) * h]);
+
+function drawFace(brush, face, squash) {
+  const n = face.size, dark = "#4a1d28";
+  const at = points => points.map(([x, y]) => [face.x + x * n, face.y + y * n]);
+  for (const way of [-1, 1]) {
+    brush.fill(at(ovalPoints(way * 0.2, -0.035, 0.042, 0.026)), "rgb(255 105 135 / 0.6)");   // cheeks
+    const x = way * 0.125;
+    if (squash > 0.45) {                 // squeezed: > <
+      brush.line(at([[x + way * 0.03, 0.055], [x - way * 0.03, 0.02], [x + way * 0.03, -0.015]]), dark, 0.018 * n);
+    } else if (face.sleepy) {            // closed, sleepy eyes
+      brush.line(at([[x - 0.045, 0.025], [x - 0.025, 0.005], [x, 0], [x + 0.025, 0.005], [x + 0.045, 0.025]]), dark, 0.018 * n);
+    } else {
+      brush.fill(at(ovalPoints(x, 0.02, 0.033, 0.042)), dark);
+      brush.fill(at(ovalPoints(x + 0.01, 0.037, 0.012, 0.014)), "white");
+    }
+  }
+  brush.line(at([[-0.035, -0.03], [-0.018, -0.048], [0, -0.053], [0.018, -0.048], [0.035, -0.03]]), dark, 0.016 * n);
+}
+
+// Shiny white curves near the edge, so everything looks glossy
+function drawShine(brush, squishy, strength) {
+  const { radius, hole, y = 0 } = squishy.layers[0];
+  for (const [from, to] of [[0.62, 1.12], [1.27, 1.33]]) {
+    const points = [];
+    for (let i = 0; i <= 10; i++) {
+      const a = blend(from, to, i / 10);
+      const r = hole ? 0.46 : radius(a, 1) * 0.8;
+      points.push([Math.cos(a) * r, Math.sin(a) * r + y]);
+    }
+    brush.line(points, `rgb(255 255 255 / ${strength})`, 0.038);
+  }
+}
+
+function drawSquishy(paint, squishy, at) {
+  const place = makePlacer(squishy, at);
+  const brush = makeBrush(paint, squishy, place, at.size);
+  for (const layer of squishy.layers) drawLayer(paint, place, layer, layer.colours);
+  squishy.details(brush);
+  drawFace(brush, squishy.face, at.squash);
+  drawShine(brush, squishy, 0.7);
+}
+
+function drawEverything() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (pose.visible > 0) {
+    ctx.globalAlpha = pose.visible;
+    drawSquishy(ctx, chosen, pose);
+    drawWax();
+    ctx.globalAlpha = 1;
+  }
+  drawCrumbs();
+}
+
+/* ============================================================
+   10. THE WAX
+   The shell is cut into jagged tiles, like a broken plate.
+   Each squeeze removes some tiles and shows cracks around others.
+   ============================================================ */
+const TILES = 34;
+
+function freshWax() {
+  // Scatter the middles of the tiles, nicely spread out over the squishy.
+  const { radius, hole, y: offset = 0 } = chosen.layers[0];
+  const middles = [];
+  while (middles.length < TILES) {
+    let best = null, bestGap = -1;
+    for (let tries = 0; tries < 12; ) {
+      const a = random(-Math.PI / 2, Math.PI * 1.5);
+      const r = Math.sqrt(Math.random()) * 0.65;
+      if (r > radius(a, 1) || (hole && r < hole(a, 1))) continue;   // missed the squishy
+      tries++;
+      const spot = [Math.cos(a) * r, Math.sin(a) * r + offset];
+      const gap = Math.min(...middles.map(m => Math.hypot(m[0] - spot[0], m[1] - spot[1])), 9);
+      if (gap > bestGap) { best = spot; bestGap = gap; }
+    }
+    middles.push(best);
+  }
+
+  // Random numbers that stay the same for each pair of tiles,
+  // so two neighbours always agree on the crack between them.
+  const seed = Math.random() * 100;
+  const wobble = (i, j, k) => {
+    const n = Math.sin(i * 12.99 + j * 78.23 + k * 37.72 + seed) * 43758.5;
+    return n - Math.floor(n) - 0.5;
+  };
+
+  // The tiles are already in a random order, so tile 0 falls off first.
+  const tiles = middles.map((middle, i) => ({ middle, edges: tileEdges(middles, i, wobble) }));
+  // Work out how high each point sits once, as this is slow to do every frame.
+  const addHeight = p => [p[0], p[1], surface(chosen, p[0], p[1]) + 0.035];
+  for (const tile of tiles) {
+    for (const edge of tile.edges) edge.points = edge.points.map(addHeight);
+  }
+  wax = { tiles, squeezes: 0 };
+}
+
+// A tile is every spot that is nearer to its own middle than to any other.
+// Start with a big square, then slice off the part nearer to each neighbour.
+function tileEdges(middles, i, wobble) {
+  const [mx, my] = middles[i];
+  let corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(p => ({ p, neighbour: -1 }));
+  middles.forEach(([nx, ny], j) => {
+    if (j === i) return;
+    // Below 0 = our side of the halfway line
+    const over = ([x, y]) => (x - (mx + nx) / 2) * (nx - mx) + (y - (my + ny) / 2) * (ny - my);
+    const kept = [];
+    corners.forEach((corner, k) => {
+      const next = corners[(k + 1) % corners.length];
+      const a = over(corner.p), b = over(next.p);
+      if (a <= 0) kept.push(corner);
+      if ((a <= 0) !== (b <= 0)) {
+        const t = a / (a - b);
+        const p = [blend(corner.p[0], next.p[0], t), blend(corner.p[1], next.p[1], t)];
+        kept.push({ p, neighbour: a <= 0 ? j : corner.neighbour });
+      }
+    });
+    corners = kept;
+  });
+
+  // Make each straight edge jagged.
+  return corners.map(({ p, neighbour }, k) => {
+    const q = corners[(k + 1) % corners.length].p;
+    const points = [p];
+    if (neighbour >= 0) {
+      const way = i < neighbour ? 1 : -1;
+      const low = Math.min(i, neighbour), high = Math.max(i, neighbour);
+      const dx = q[0] - p[0], dy = q[1] - p[1];
+      const limit = Math.min(1, 0.2 / (Math.hypot(dx, dy) || 1));
+      for (const t of [0.25, 0.5, 0.75]) {
+        const push = wobble(low, high, way > 0 ? t : 1 - t) * 0.45 * way * limit;
+        points.push([p[0] + dx * t - dy * push, p[1] + dy * t + dx * push]);
+      }
+    }
+    points.push(q);
+    return { points, neighbour };
+  });
+}
+
+function crackWax() {
+  if (wax.squeezes >= WAX_GONE.length - 1) return;   // no wax left
+  const before = Math.round(WAX_GONE[wax.squeezes] * TILES);
+  wax.squeezes++;
+  const after = Math.round(WAX_GONE[wax.squeezes] * TILES);
+
+  const place = makePlacer(chosen, pose);
+  for (const tile of wax.tiles.slice(before, after)) {
+    for (let i = 0; i < 6; i++) {
+      const x = tile.middle[0] + random(-0.07, 0.07);
+      const y = tile.middle[1] + random(-0.07, 0.07);
+      const [px, py] = place(x, y, surface(chosen, x, y));
+      const big = i < 3;                 // three chunks and three tiny bits
+      crumbs.push({
+        x: px, y: py,
+        size: pose.size * (big ? random(0.045, 0.085) : random(0.012, 0.03)),
+        speedX: pose.size * random(-1.1, 1.1),
+        speedY: pose.size * random(-1.8, 0.2),
+        gravity: pose.size * 6,
+        turn: random(0, 6), spin: random(-9, 9), flip: random(0, 6),
+        corners: Array.from({ length: 5 }, (_, k) => [k / 5 * Math.PI * 2 + random(-0.4, 0.4), random(0.55, 1)]),
+        colour: chosen.wax
+      });
+    }
+  }
+  playCrunch(wax.squeezes / (WAX_GONE.length - 1));
+}
+
+function drawWax() {
+  const goneCount = Math.round(WAX_GONE[wax.squeezes] * TILES);
+  if (goneCount >= TILES) return;
+  const place = makePlacer(chosen, pose);
+  const [h, s, l] = chosen.wax;
+  const isGone = i => i >= 0 && i < goneCount;
+
+  // Use the hidden page, so we can rub holes in the wax
+  // without rubbing out the squishy underneath.
+  if (waxCanvas.width !== canvas.width || waxCanvas.height !== canvas.height) {
+    waxCanvas.width = canvas.width;
+    waxCanvas.height = canvas.height;
+  }
+  const page = waxCanvas.getContext("2d");
+  page.clearRect(0, 0, waxCanvas.width, waxCanvas.height);
+  for (const layer of chosen.layers) {
+    if (layer.waxed) drawLayer(page, place, layer, [[h, s, l - 22], [h, s, l + 5]], 0.035);
+  }
+
+  // Each point on a tile's edge is [x, y, height].
+  const draw = (paint, points, colour, width, lift = 0) => {
+    paint.beginPath();
+    trace(paint, points.map(p => place(p[0], p[1], p[2] + lift)));
+    paint.strokeStyle = colour;
+    paint.lineWidth = width * pose.size;
+    paint.lineJoin = paint.lineCap = "round";
+    paint.stroke();
+  };
+  drawShine(makeBrush(page, chosen, place, pose.size, 0.04), chosen, 0.95);
+
+  if (goneCount) {
+    // "source-atop" means: only paint where there is already something.
+    page.globalCompositeOperation = "source-atop";
+    // More and more cracks spread through the wax that is left.
+    const crackedCount = goneCount + (TILES - goneCount) * Math.min(1, wax.squeezes * 0.35);
+    const holeEdges = [];
+    wax.tiles.forEach((tile, i) => {
+      for (const { points, neighbour } of tile.edges) {
+        if (neighbour < 0) continue;
+        if (isGone(i)) {
+          if (!isGone(neighbour)) holeEdges.push(points);
+        } else if (i < neighbour && i < crackedCount) {
+          draw(page, points, `hsl(${h} ${s * 0.6}% ${l - 36}%)`, 0.011);
+          draw(page, points, "rgb(255 255 255 / 0.6)", 0.006, 0.012);
+        }
+      }
+    });
+    // A pale rim shows how thick the broken wax is.
+    for (const points of holeEdges) draw(page, points, `hsl(${h} ${s}% ${l - 24}%)`, 0.055);
+    for (const points of holeEdges) draw(page, points, `hsl(${h} ${s}% 97%)`, 0.038);
+
+    // Rub out the tiles that have fallen off.
+    page.globalCompositeOperation = "destination-out";
+    page.beginPath();
+    for (const tile of wax.tiles.slice(0, goneCount)) {
+      trace(page, tile.edges.flatMap(e => e.points).map(p => place(...p)));
+      page.closePath();
+    }
+    page.fill();
+    page.lineWidth = 1.5;                // also rub out hairlines between tiles
+    page.stroke();
+    page.globalCompositeOperation = "source-over";
+
+    // A soft shadow on the squishy, next to the broken wax
+    ctx.globalCompositeOperation = "source-atop";
+    for (const points of holeEdges) draw(ctx, points, "rgb(70 15 30 / 0.15)", 0.045, -0.03);
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  ctx.globalAlpha = pose.visible * 0.9;  // slightly see-through
+  ctx.drawImage(waxCanvas, 0, 0);
+}
+
+function drawCrumbs() {
+  for (const c of crumbs) {
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.rotate(c.turn);
+    ctx.scale(1, 0.35 + 0.65 * Math.abs(Math.cos(c.flip)));   // looks like tumbling
+    ctx.beginPath();
+    trace(ctx, c.corners.map(([a, r]) => [Math.cos(a) * r * c.size, Math.sin(a) * r * c.size]));
+    ctx.closePath();
+    const [h, s, l] = c.colour;
+    ctx.fillStyle = `hsl(${h} ${s}% ${l}%)`;
+    ctx.strokeStyle = `hsl(${h} ${s * 0.8}% ${l - 18}%)`;
+    ctx.lineWidth = c.size * 0.14;
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+/* ============================================================
+   11. THE CRUNCHY SOUND
+   There is no sound file. We make a burst of tiny clicks out of
+   "white noise" (random numbers), which sounds like cracking wax.
+   ============================================================ */
+let audio = null;      // the browser's sound maker
+let volume, noise;
+let muted = false;
+
+// Browsers only allow sound after a click, so Start calls this.
+function wakeSound() {
+  try {
+    if (!audio) {
+      audio = new AudioContext();
+      volume = audio.createGain();
+      volume.gain.value = muted ? 0 : LOUDNESS;
+      volume.connect(audio.destination);
+      noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+      const samples = noise.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    }
+    audio.resume().catch(() => {});
+  } catch (error) {
+    console.error(error);   // no sound here, but the toy still works
+    audio = null;
+  }
+}
+
+function playCrunch(power) {
+  if (!audio || muted) return;
+  audio.resume().catch(() => {});
+  const clicks = 14 + Math.round(power * 14);
+  for (let i = 0; i < clicks; i++) {
+    const deep = i < 3;                  // a few low cracks, then lots of high crackles
+    const when = audio.currentTime + (deep ? i * 0.035 : Math.random() ** 1.6 * 0.38);
+    const length = deep ? 0.06 : random(0.008, 0.035);
+
+    const click = audio.createBufferSource();
+    click.buffer = noise;
+    const filter = audio.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = deep ? random(350, 800) : random(1800, 7000);
+    filter.Q.value = 1.2;
+    const loud = audio.createGain();
+    loud.gain.setValueAtTime(deep ? 0.9 : random(0.25, 0.8), when);
+    loud.gain.exponentialRampToValueAtTime(0.001, when + length);
+
+    click.connect(filter).connect(loud).connect(volume);
+    click.start(when, random(0, 0.9), length);
+  }
+}
+
+find("mute").addEventListener("click", () => {
+  muted = !muted;
+  if (audio) volume.gain.value = muted ? 0 : LOUDNESS;
+  find("mute").textContent = muted ? "Unmute sound" : "Mute sound";
+});
+
+/* ============================================================
+   12. THE PANEL
+   ============================================================ */
+function choose(squishy) {
+  chosen = squishy;
+  canvas.setAttribute("aria-label", `${squishy.name} squishy that follows your hand`);
+  newWax();
+}
+
+function newWax() {
+  freshWax();
+  crumbs = [];
+  handWasOpen = false;                   // open your hand before the next squeeze counts
+  if (stream) pose.squashSpeed = -5;     // a happy little jiggle
+  else drawEverything();                 // the loop isn't running, so draw it once
+}
+
+find("reset").addEventListener("click", newWax);
+
+SQUISHIES.forEach((squishy, i) => {
+  const label = document.createElement("label");
+  const radio = document.createElement("input");
+  radio.type = "radio";
+  radio.name = "squishy";
+  radio.autocomplete = "off";
+  radio.checked = i === 0;
+  radio.addEventListener("change", () => choose(squishy));
+
+  // The small picture uses the same drawing code as the big one.
+  const picture = document.createElement("canvas");
+  picture.width = picture.height = 186;
+  const paint = picture.getContext("2d");
+  paint.translate(186, 0);
+  paint.scale(-1, 1);                    // mirrored, to match the webcam
+  drawSquishy(paint, squishy, {
+    x: 93, y: 97, size: 145, squash: 0,
+    facing: unit({ x: 0.1, y: -0.3, z: -0.94 }), up: unit({ x: 0.06, y: -0.94, z: -0.3 })
+  });
+
+  label.append(radio, picture, squishy.name);
+  find("choices").append(label);
+});
+
+// Show the first squishy before the camera starts.
+restInMiddle();
+choose(SQUISHIES[0]);
 </script>
 </body>
 </html>
