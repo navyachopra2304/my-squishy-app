@@ -388,11 +388,13 @@ const FOLLOW       = 30;    // how quickly it chases your hand
 const STEADY       = 0.9;   // smaller = steadier when your hand is still
 const KEEP_UP      = 3;     // bigger = keeps up better when your hand moves
 const LOUDNESS     = 0.8;   // volume of all sounds, from 0 to 1
+const HOLD_TIME    = 1.2;   // seconds of holding a tight fist to press in the last bit
 const POUR_TIME    = 1.5;   // seconds for new wax to pour on and set
 
 // How much wax is gone after 0, 1, 2, 3, 4 and 5 squeezes (1 = all of it).
 // Make the list longer if you want the wax to last for more squeezes.
 const WAX_GONE = [0, 0.12, 0.32, 0.55, 0.78, 1];
+const SQUEEZES = WAX_GONE.length - 1;
 
 // Where the hand tracker is downloaded from. We use exactly version 0.10.21
 // on purpose: newer versions can send usage statistics to Google.
@@ -420,6 +422,14 @@ let hand = null;           // the newest hand measurements (or null)
 let steady = null;         // the smoothed-out hand points
 let handSeen = false;      // has it seen a hand since the camera came on?
 let handWasOpen = false;   // a squeeze only counts after an open hand
+let squeezeWork = 0;       // how much wax this squeeze has broken so far
+
+// How hard you are squeezing. "now" is the pressure: 0 = not at all, 1 = 100%.
+const pressure = { now: 0, hold: 0, quick: 0 };
+let fingers = null;        // how tightly each finger is curled (smoothed)
+// What your own hand looks like when it is most open and most closed.
+// These are first guesses. They change to fit you while you play.
+const learned = { open: [0.22, 0.22, 0.22, 0.22], closed: [0.73, 0.73, 0.73, 0.73] };
 
 let chosen;                // the squishy you picked
 let wax;                   // its wax shell
@@ -429,7 +439,6 @@ const frame = { w: 1280, h: 720 };
 let detail = 1;            // 1 = sharpest drawing. Slow computers use less.
 let frameTime = 16;        // average milliseconds per frame
 let startedAt = 0;
-let squeezeSpeed = 0;      // how fast your hand is closing
 let view = { left: 0, right: 1280, bottom: 720, top: 0 };   // the part of the video you can see
 
 // Does this device ask for less movement?
@@ -449,6 +458,7 @@ function restInMiddle() {
     squash: 0,        // 0 = normal, 1 = fully squashed
     letGoTime: 0,     // seconds since you let go
     dents: [],        // where your fingers are pressing
+    presses: [0, 0, 0, 0],   // how deep each finger's dent is
     visible: 1        // 0 = hidden, 1 = fully shown
   });
 }
@@ -547,7 +557,8 @@ function stop(problem) {
   attempt++;
   stream?.getTracks().forEach(track => track.stop());   // really turns the camera off
   stream = null;
-  hand = steady = null;
+  hand = steady = fingers = null;
+  handWasOpen = false;
   quietFoam();
   video.srcObject = null;
   lastVideoTime = -1;
@@ -657,14 +668,17 @@ function everyFrame(now) {
       const result = handTracker.detectForVideo(video, performance.now());
       if (result.landmarks.length) {
         handSeen = true;
-        const before = hand ? hand.closed : 0;
+        const before = hand ? hand.grip : null;
         steady = steadyPoints(result.landmarks[0], gap, steady);
         hand = measureHand(steady);
-        // A fast, hard squeeze closes your hand quicker than a gentle one.
-        squeezeSpeed = Math.max((hand.closed - before) / Math.max(gap, 0.01), squeezeSpeed * 0.6);
+        hand.presses = readFingers(result.worldLandmarks[0], gap);
+        hand.grip = Math.min(1, average(hand.presses) / 0.96) ** 0.85;
+        // How fast is it closing? A quick squeeze pushes harder than a slow one.
+        const speed = before === null ? 0 : (hand.grip - before) / Math.max(gap, 0.01);
+        pressure.quick = Math.max(pressure.quick, clamp((speed - 1) / 5, 0, 1));
         lastHandTime = now;
       } else if (now - lastHandTime > 250) {
-        hand = steady = null;   // really gone, not just a blink
+        hand = steady = fingers = null;   // really gone, not just a blink
         handWasOpen = false;
       }
     } catch (error) {
@@ -675,14 +689,9 @@ function everyFrame(now) {
     }
   }
 
-  // One squeeze = an open hand that then closes.
+  feelPressure(seconds);
   if (hand) {
-    if (hand.closed < 0.35) handWasOpen = true;
-    if (wax.pour < 1) handWasOpen = false;     // wait for the wax to set
-    if (hand.closed > 0.6 && handWasOpen) {
-      handWasOpen = false;
-      crackWax(clamp((squeezeSpeed - 1) / 6, 0, 1));
-    }
+    breakWax();
     say(hint());
   } else if (now - lastHandTime > (handSeen ? 900 : 8000)) {
     say("I can't see your hand. Hold it up to the camera, in good light.");
@@ -695,14 +704,14 @@ function everyFrame(now) {
 }
 
 function hint() {
-  const left = WAX_GONE.length - 1 - wax.squeezes;
-  const isClosed = hand.closed > 0.6;
+  const left = Math.ceil(SQUEEZES - wax.damage - 0.001);
+  const isClosed = pressure.now > 0.6;
   if (wax.pour < 1) return "Pouring fresh wax...";
   if (left === 0) {
     return isClosed ? "Squish! Now open your hand."
                     : "All the wax is gone! Keep squishing, or press Reset for new wax.";
   }
-  if (isClosed) return wax.squeezes ? "Crunch! Now open your hand." : "Open your hand to begin.";
+  if (isClosed) return wax.damage ? "Crunch! Now open your hand." : "Open your hand to begin.";
   return `Close your hand to crack the wax. ${left} ${left === 1 ? "squeeze" : "squeezes"} to go.`;
 }
 
@@ -754,13 +763,6 @@ function measureHand(p) {
   if (facing.z > 0) facing = scale(facing, -1);        // its front always faces us
   facing = unit({ x: facing.x, y: facing.y, z: Math.min(facing.z, -0.5) });
 
-  // Is the hand open? Compare wrist-to-fingertip with wrist-to-knuckle.
-  // Open fingers reach far past the knuckles. Curled ones do not.
-  const reach = [[8, 5], [12, 9], [16, 13], [20, 17]]
-    .map(([tip, knuckle]) => size(minus(p[tip], p[0])) / size(minus(p[knuckle], p[0])))
-    .reduce((a, b) => a + b, 0) / 4;
-  const closed = clamp((1.7 - reach) / 0.7, 0, 1);     // 0 = open, 0.5 = half, 1 = fist
-
   // Where does each finger press? Measured across and up the squishy.
   const palmSize = size(minus(p[9], p[0]));
   const side = unit(cross(up, facing));
@@ -775,7 +777,79 @@ function measureHand(p) {
     return [spot(joint)[0], 0.6, tipX, Math.min(tipY, 0.2)];
   });
 
-  return { x, y, up, facing, closed, dents, size: palmSize };
+  return { x, y, up, facing, dents, size: palmSize };
+}
+
+const average = list => list.reduce((a, b) => a + b, 0) / list.length;
+
+// How hard does each finger press, from 0 to 1?
+// "world" has the same 21 points as a true 3D model of your hand, so tilting
+// your hand doesn't change the answer.
+function readFingers(world, gap) {
+  const palm = [0, 5, 9, 13, 17];
+  const middle = { x: average(palm.map(i => world[i].x)), y: average(palm.map(i => world[i].y)), z: average(palm.map(i => world[i].z)) };
+  const long = size(minus(world[9], world[0])) || 1;
+  const turn = (a, b) => Math.acos(clamp(dot(unit(a), unit(b)), -1, 1)) * 180 / Math.PI;
+
+  const curled = [5, 9, 13, 17].map(k => {
+    // Add up how far the finger's three joints bend. A fist is about 240 degrees.
+    const bones = [minus(world[k], world[0]), minus(world[k + 1], world[k]),
+                   minus(world[k + 2], world[k + 1]), minus(world[k + 3], world[k + 2])];
+    const bend = turn(bones[0], bones[1]) + turn(bones[1], bones[2]) + turn(bones[2], bones[3]);
+    // And how near is the fingertip to the middle of the palm?
+    const away = size(minus(world[k + 3], middle)) / long;
+    return clamp((bend - 60) / 180, 0, 1) * 0.5 + clamp((1.1 - away) / 0.85, 0, 1) * 0.5;
+  });
+
+  // Smooth out the shaking: slowly when still, quickly when it really moves.
+  if (!fingers || gap <= 0) fingers = curled;
+  else fingers = fingers.map((n, i) =>
+    blend(n, curled[i], 1 - Math.exp(-gap * (7 + 90 * Math.abs(curled[i] - n)))));
+
+  learnHand(clamp(gap, 0, 0.2));
+  return fingers.map((n, i) => clamp((n - learned.open[i]) / (learned.closed[i] - learned.open[i]), 0, 1));
+}
+
+// Remember your most open and most closed hand, finger by finger.
+// It eases there, so one bad reading from the tracker can't spoil it.
+function learnHand(gap) {
+  const quickly = 1 - Math.exp(-gap / 0.15), slowly = 1 - Math.exp(-gap / 0.7);
+  const press = fingers.map((n, i) => (n - learned.open[i]) / (learned.closed[i] - learned.open[i]));
+  const tight = average(press.map(n => clamp(n, 0, 1))) > 0.78;     // surely a fist
+  fingers.forEach((n, i) => {
+    if (n < learned.open[i]) learned.open[i] = Math.max(0.1, blend(learned.open[i], n, quickly));
+    // The upper limit means that a tilted fist, which looks looser, still counts.
+    if (n > learned.closed[i]) learned.closed[i] = Math.min(0.82, blend(learned.closed[i], n, quickly));
+    // A fist that stops short of 100% is as far as this hand goes.
+    else if (tight && press[i] > 0.55) learned.closed[i] = Math.max(0.45, blend(learned.closed[i], n, slowly));
+  });
+}
+
+// Turn all of that into one smooth pressure, from 0 to 1.
+function feelPressure(seconds) {
+  const grip = hand ? hand.grip : 0;
+  // Holding a tight fist slowly presses in the last bit.
+  pressure.hold = clamp(pressure.hold + (grip > 0.88 ? seconds / HOLD_TIME : -seconds * 4), 0, 1);
+  // A quick squeeze gives an extra push, which soon wears off.
+  pressure.quick = Math.max(0, pressure.quick - seconds * 1.2);
+  const extra = Math.max(pressure.hold, pressure.quick) * grip ** 3;
+  const target = grip * (0.9 + 0.1 * extra);
+  pressure.now = blend(pressure.now, target, 1 - Math.exp(-seconds / 0.04));
+}
+
+// One squeeze = an open hand that then closes. The harder you press, the more
+// wax breaks: gentle = nearly half a squeeze, a fist = 1, a very hard one = 2.
+function breakWax() {
+  if (pressure.now < 0.25) { handWasOpen = true; squeezeWork = 0; }
+  if (wax.pour < 1) handWasOpen = false;       // wait for the wax to set
+  if (!handWasOpen) return;
+  let work = 0;
+  if (pressure.now > 0.35) work = 0.4;
+  if (pressure.now > 0.65) work = 1;
+  if (pressure.now > 0.88 && pressure.quick > 0.7) work = 2;
+  if (work <= squeezeWork) return;
+  crackWax(work - squeezeWork, work < 1 ? pressure.now * 0.4 : work < 2 ? 0.4 + 0.4 * pressure.quick : 1);
+  squeezeWork = work;
 }
 
 /* ============================================================
@@ -803,11 +877,14 @@ function moveSquishy(seconds) {
   if (wax.pour < 1) {
     // Fresh wax is going on, so ease back to the full shape under it.
     pose.squash *= Math.exp(-seconds / 0.12);
+    pose.presses = pose.presses.map(n => n * Math.exp(-seconds / 0.12));
   } else {
-    squashLikeFoam(hand ? hand.closed * softness() : 0, seconds);
+    // Every squishy is fully crushed at 100%. Firm ones just bend less before that.
+    const firm = 1 + (1 - chosen.soft) * 1.8;
+    squashLikeFoam(pressure.now ** firm * softness(), seconds);
   }
   // Bare foam makes a soft sound whenever it changes shape.
-  if (wax.squeezes === WAX_GONE.length - 1 && seconds > 0) {
+  if (wax.damage >= SQUEEZES && seconds > 0) {
     playFoam((pose.squash - before) / seconds);
   }
 
@@ -823,27 +900,35 @@ function moveSquishy(seconds) {
 // How far the squishy can bend: 0 = not at all, 1 = all the way.
 // A whole wax shell is hard. Each crack suddenly lets it give way more.
 function softness() {
-  return chosen.soft * (wax.squeezes === 0 ? 0.05 : blend(0.35, 1, WAX_GONE[wax.squeezes]));
+  return wax.damage < 1 ? blend(0.05, 0.4, wax.damage) : blend(0.32, 1, waxGone());
 }
 
-// Slow-rising foam. "press" is how hard your hand is squeezing, 0 to 1.
+// Slow-rising foam. "press" is how squashed your hand wants it, 0 to 1.
 // The squash only ever moves part of the way TOWARDS "press", so it can
 // never shoot past it and wobble.
 function squashLikeFoam(press, seconds) {
-  const holding = press > 0.05 && press > pose.squash - 0.03;
+  const down = 1 - Math.exp(-seconds / SQUASH_TIME);
+  const holding = press > 0.03 && press > pose.squash - 0.03;
   if (press > pose.squash || holding) {
     pose.letGoTime = 0;
-    if (press > pose.squash) {
-      pose.squash = blend(pose.squash, press, 1 - Math.exp(-seconds / SQUASH_TIME));
-    }
-    return;
+    pose.squash = Math.max(pose.squash, blend(pose.squash, press, down));
+  } else {
+    pose.letGoTime += seconds;
   }
-  // You let go: wait a moment, then rise. Each step covers part of the
-  // distance that is left, so it starts faster and gets slower.
-  pose.letGoTime += seconds;
-  const start = clamp((pose.letGoTime - STAY_TIME) / 0.2, 0, 1);
-  pose.squash = blend(pose.squash, press, 1 - Math.exp(-seconds * start * 3.5 / chosen.rise));
+  // You let go: wait a moment (longer after a full crush), then rise. Each step
+  // covers part of the distance that is left, so it starts faster and gets slower.
+  const wait = STAY_TIME * (1 + pose.squash);
+  const start = clamp((pose.letGoTime - wait) / 0.25, 0, 1);
+  const rise = 1 - Math.exp(-seconds * start * 3.5 / chosen.rise);
+  if (pose.letGoTime > 0) pose.squash = blend(pose.squash, press, rise);
   if (pose.squash < 0.003) pose.squash = 0;
+
+  // Each finger presses its own dent, and the dents fill in just as slowly.
+  pose.presses = pose.presses.map((n, i) => {
+    const deep = hand ? hand.presses[i] ** 0.8 * softness() : 0;
+    const next = blend(n, deep, deep > n ? down : pose.letGoTime > 0 ? rise : 1 - Math.exp(-seconds * 3.5 / chosen.rise));
+    return next < 0.003 ? 0 : next;
+  });
 }
 
 // Which part of the video can be seen? The edges are cropped to fill the
@@ -1255,42 +1340,48 @@ function arrows(at, lean = 0) {
 // This copy is for working out where broken bits of wax come from.
 function makePlacer(squishy, at) {
   const s = at.squash;
-  const { side, up, out } = arrows(at, squishy.lean);
-  // Squashing makes it shorter and thicker. (It gets wider below.)
-  const tall = at.size * (1 - 0.45 * s);
-  const deep = at.size * (1 + 0.3 * s);
+  const { side, up, out } = arrows(at, (squishy.lean ?? 0) * (1 - 0.7 * s));
   const hasHole = !!squishy.layers[0].hole;
-
+  const n = at.size;
   return (x, y, height) => {
-    let shrink = 1;
-    if (s > 0) {
-      const r = Math.hypot(x, y);
-      // Fingers push the foam in, so the edge dips under each one.
-      const dent = dentAt(at.dents, x, y);
-      shrink -= 0.13 * s * dent * Math.min(1, r / 0.4);
-      height *= 1 - 0.38 * s * dent;
-      // A donut's hole closes up too.
-      if (hasHole && r < 0.35) shrink *= 1 - 0.65 * s * clamp((0.35 - r) / 0.2, 0, 1);
-    }
-    // The squeezed foam has to go somewhere: it bulges out at the sides,
-    // most of all around the middle.
-    const bulge = 1 + s * (0.08 + 0.24 * Math.max(0, 1 - (y / 0.45) ** 2));
-    const X = x * shrink * bulge * at.size, Y = y * shrink * tall, Z = height * deep;
-    return [at.x + side.x * X + up.x * Y + out.x * Z,
-            at.y + side.y * X + up.y * Y + out.y * Z];
+    const [X, Y, Z] = squashShape(at, hasHole, x, y, height);
+    return [at.x + (side.x * X + up.x * Y + out.x * Z) * n,
+            at.y + (side.y * X + up.y * Y + out.y * Z) * n];
   };
 }
 
+// The shape of squeezed foam. A full crush leaves about a fifth of its height.
+function squashShape(at, hasHole, x, y, height) {
+  const s = at.squash;
+  const r = Math.hypot(x, y);
+  // A donut's hole closes up.
+  const shrink = hasHole && r < 0.35 ? 1 - 0.85 * s * clamp((0.35 - r) / 0.2, 0, 1) : 1;
+  // Your fist grips the middle, so the two ends stay a little fatter,
+  // and the foam puffs out at the sides.
+  const across = Math.abs(x);
+  const tall = 1 - s * (0.79 - 0.04 * smooth(0.1, 0.5, across));
+  const wide = 1 + s * (0.17 * Math.max(0, 1 - (y / 0.45) ** 2) - 0.05);
+  const deep = 1 + 0.3 * s - 0.72 * s * s;
+  // Along the top edge, each finger pushes down and foam puffs up in between.
+  let under = 0;
+  at.dents.forEach((dent, i) => { under += at.presses[i] * Math.exp(-((x - dent[2]) ** 2) / 0.004); });
+  const edge = smooth(-0.12, 0.3, y) * (1 - smooth(0.3, 0.55, across))
+    * (0.03 * s - 0.035 * Math.min(1, under));
+  const dent = dentAt(at, x, y);
+  return [x * shrink * wide, y * shrink * tall + edge,
+          height * deep * (1 - (0.5 - 0.3 * s * s) * dent) * (1 + 0.15 * s * (1 - dent))];
+}
+
 // How deeply is this spot pressed in? 1 = right under a finger, 0 = not at all.
-function dentAt(dents, x, y) {
+function dentAt({ dents, presses }, x, y) {
   let total = 0;
-  for (const [x1, y1, x2, y2] of dents) {
+  dents.forEach(([x1, y1, x2, y2], i) => {
     // Find the nearest point on the finger's line
     const dx = x2 - x1, dy = y2 - y1;
     const t = clamp(((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy || 1), 0, 1);
     const gapX = x - x1 - dx * t, gapY = y - y1 - dy * t;
-    total += Math.exp(-(gapX * gapX + gapY * gapY) / 0.0035);
-  }
+    total += presses[i] ** 2 * Math.exp(-(gapX * gapX + gapY * gapY) / 0.0035);
+  });
   return Math.sqrt(Math.min(1, total));       // blends neighbouring dents softly
 }
 
@@ -1433,7 +1524,7 @@ const MOVE_CORNERS = `
   uniform vec3 uAt;                     // where to put the shape
   uniform mat3 uTurn;                   // how to tilt and scale it
   uniform float uSquash, uHole, uPuff, uDeep;
-  uniform vec4 uDents[4];
+  uniform vec4 uDents[4], uPresses;
   varying vec3 vPlace, vFacing, vColour, vFeel, vSpot, vSide;
   varying float vDent;
 
@@ -1443,26 +1534,32 @@ const MOVE_CORNERS = `
       vec2 d = uDents[i].zw - uDents[i].xy;
       float t = clamp(dot(p - uDents[i].xy, d) / max(dot(d, d), 0.0001), 0.0, 1.0);
       vec2 gap = p - uDents[i].xy - d * t;
-      total += exp(-dot(gap, gap) / 0.0035);
+      total += uPresses[i] * uPresses[i] * exp(-dot(gap, gap) / 0.0035);
     }
     return sqrt(min(1.0, total));
   }
-  // The same sums as "makePlacer"
+  // The same sums as "squashShape" in part 9
   vec3 squashShape(vec3 p) {
-    if (uSquash <= 0.0) return p;
-    float r = length(p.xy), dent = dentAt(p.xy);
-    float shrink = 1.0 - 0.13 * uSquash * dent * min(1.0, r / 0.4);
-    if (uHole > 0.5 && r < 0.35) shrink *= 1.0 - 0.65 * uSquash * clamp((0.35 - r) / 0.2, 0.0, 1.0);
-    float bulge = 1.0 + uSquash * (0.08 + 0.24 * max(0.0, 1.0 - p.y * p.y / 0.2025));
-    return vec3(p.x * shrink * bulge, p.y * shrink * (1.0 - 0.45 * uSquash),
-                p.z * (1.0 - 0.38 * uSquash * dent) * (1.0 + 0.3 * uSquash));
+    float s = uSquash, r = length(p.xy), across = abs(p.x);
+    float shrink = uHole > 0.5 && r < 0.35 ? 1.0 - 0.85 * s * clamp((0.35 - r) / 0.2, 0.0, 1.0) : 1.0;
+    float tall = 1.0 - s * (0.79 - 0.04 * smoothstep(0.1, 0.5, across));
+    float wide = 1.0 + s * (0.17 * max(0.0, 1.0 - p.y * p.y / 0.2025) - 0.05);
+    float deep = 1.0 + 0.3 * s - 0.72 * s * s;
+    float under = 0.0;
+    for (int i = 0; i < 4; i++) under += uPresses[i] * exp(-(p.x - uDents[i].z) * (p.x - uDents[i].z) / 0.004);
+    float edge = smoothstep(-0.12, 0.3, p.y) * (1.0 - smoothstep(0.3, 0.55, across))
+      * (0.03 * s - 0.035 * min(1.0, under));
+    float dent = dentAt(p.xy);
+    return vec3(p.x * shrink * wide, p.y * shrink * tall + edge,
+                p.z * deep * (1.0 - (0.5 - 0.3 * s * s) * dent) * (1.0 + 0.15 * s * (1.0 - dent)));
   }
   void main() {
     vec3 n = normalize(aFacing);
     vec3 p = aPlace + n * uPuff;
-    vec3 q = squashShape(p);
+    bool bent = uSquash > 0.0 || dot(uPresses, uPresses) > 0.0;
+    vec3 q = bent ? squashShape(p) : p;
     vec3 facing = uTurn * n;
-    if (uSquash > 0.0) {
+    if (bent) {
       // The shape has changed, so work out again which way it faces here.
       vec3 a = normalize(abs(n.z) < 0.9 ? cross(n, vec3(0.0, 0.0, 1.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
       vec3 b = cross(n, a);
@@ -1470,7 +1567,7 @@ const MOVE_CORNERS = `
       facing = dot(m, facing) < 0.0 ? -m : m;
     }
     vFacing = normalize(facing);
-    vDent = uSquash > 0.0 ? dentAt(p.xy) * uSquash : 0.0;
+    vDent = bent ? dentAt(p.xy) : 0.0;
     vec3 spot = uAt + uTurn * q;
     vSpot = spot;
     vPlace = aPlace;
@@ -1551,12 +1648,12 @@ const COLOUR_DOTS = `
       // Fine creases appear in the foam where it is squeezed.
       float fold = abs(noise(vPlace * vec3(7.0, 20.0, 7.0) + 4.0).r - 0.5);
       float crease = smoothstep(0.05, 0.0, fold) * clamp(uSquash, 0.0, 1.0) * grain * (0.25 + 0.75 * clamp(vDent * 1.5, 0.0, 1.0));
-      vec3 base = vColour * (1.0 + (pores - 0.5) * 0.22 * grain) * (1.0 - 0.22 * crease);
+      vec3 base = vColour * (1.0 + (pores - 0.5) * 0.22 * grain) * (1.0 - 0.32 * crease);
 
       float d = dot(n, light);
       float lit = clamp((d + 0.35) / 1.35, 0.0, 1.0);        // light wraps round soft things
       lit *= lit;
-      float dark = 1.0 - 0.42 * clamp(vDent, 0.0, 1.0);        // less light gets into dents
+      float dark = 1.0 - 0.5 * clamp(vDent, 0.0, 1.0);        // less light gets into dents
       if (uCut > 0.5) {
         // Wax that is still there casts a soft shadow on the foam beside it.
         vec4 m = texture2D(uMask, vPlace.xy / 1.5 + 0.5 + vec2(0.012, -0.014));
@@ -1637,7 +1734,7 @@ function setUpStudio() {
   }
   ["aPlace", "aFacing", "aColour", "aFeel"].forEach((name, i) => gl.bindAttribLocation(program, i, name));
   gl.linkProgram(program);
-  for (const name of ["uScreen", "uAt", "uTurn", "uSquash", "uHole", "uPuff", "uDeep", "uDents", "uKind", "uFade",
+  for (const name of ["uScreen", "uAt", "uTurn", "uSquash", "uHole", "uPuff", "uDeep", "uDents", "uPresses", "uKind", "uFade",
                       "uCut", "uSize", "uFront", "uShine", "uSolid", "uWax", "uMask", "uNoise"]) {
     spots[name] = gl.getUniformLocation(program, name);
   }
@@ -1748,12 +1845,13 @@ function drawShadow(x, y, wide, tall, strength) {
 }
 
 function drawSquishy(squishy, at, fade = 1, waxed = false) {
-  const { side, up, out } = arrows(at, squishy.lean);
+  const s = Math.max(0, at.squash);
+  const { side, up, out } = arrows(at, (squishy.lean ?? 0) * (1 - 0.7 * s));
   const list = a => [a.x * at.size, a.y * at.size, a.z * at.size];
   // Two soft shadows: a wide faint one, and a small darker one close up
-  const s = Math.max(0, at.squash), spread = at.size * (at.shade ?? 1);
-  drawShadow(at.x - at.size * 0.05, at.y + spread * 0.2, spread * (0.85 + 0.12 * s), spread * 0.72, 0.24 * fade);
-  drawShadow(at.x - at.size * 0.02, at.y + spread * 0.1, spread * (0.68 + 0.14 * s), spread * 0.6, 0.34 * fade);
+  const spread = at.size * (at.shade ?? 1), flat = 1 - 0.55 * s;
+  drawShadow(at.x - at.size * 0.05, at.y + spread * 0.2 * flat, spread * (0.85 + 0.04 * s), spread * 0.72 * flat, 0.24 * fade);
+  drawShadow(at.x - at.size * 0.02, at.y + spread * 0.1 * flat, spread * (0.68 + 0.06 * s), spread * 0.6 * flat, 0.34 * fade);
 
   gl.uniform1i(spots.uKind, FOAM);
   gl.uniform1f(spots.uFade, fade);
@@ -1763,10 +1861,12 @@ function drawSquishy(squishy, at, fade = 1, waxed = false) {
   // With no dents yet, put the fingers far away.
   const dents = Array.from({ length: 4 }, (_, i) => at.dents[i] ?? [9, 9, 9, 9]);
   gl.uniform4fv(spots.uDents, dents.flat());
+  gl.uniform4fv(spots.uPresses, at.presses);
   putAt(at.x, at.y, 0, list(side), list(up), list(out));
   drawShape(squishy.body);
   if (waxed) drawWax(squishy, fade);
   gl.uniform1f(spots.uSquash, 0);
+  gl.uniform4f(spots.uPresses, 0, 0, 0, 0);
   gl.uniform1f(spots.uCut, 0);
 }
 
@@ -1777,7 +1877,7 @@ function drawEverything() {
   if (maskIsOld) drawMask();
   startPicture(w, h, frame.w, frame.h);
   if (pose.visible > 0) {
-    drawSquishy(chosen, pose, pose.visible, wax.squeezes < WAX_GONE.length - 1);
+    drawSquishy(chosen, pose, pose.visible, wax.damage < SQUEEZES);
     if (wax.pour < POURED) drawStream(wax.pour / POURED);
   }
   drawShards();
@@ -1789,7 +1889,7 @@ function drawSmallPicture(squishy, page) {
   canvas.height = page.height;
   startPicture(page.width, page.height);
   drawSquishy(squishy, {
-    x: page.width / 2, y: page.height * 0.47, size: page.height * 0.8, shade: 0.72, squash: 0, dents: [],
+    x: page.width / 2, y: page.height * 0.47, size: page.height * 0.8, shade: 0.72, squash: 0, dents: [], presses: [0, 0, 0, 0],
     facing: unit({ x: 0.14, y: -0.42, z: -0.9 }), up: unit({ x: 0.08, y: -0.9, z: -0.42 })
   });
   const paint = page.getContext("2d");
@@ -1816,6 +1916,13 @@ const CRUMBS = 20;       // how many bits each tile breaks into
 
 // The edge of the whole squishy, seen from the front
 const wholeShape = squishy => squishy.outline ? { radius: squishy.outline } : squishy.layers[0];
+
+// How much wax has fallen off so far, from 0 to 1. Gentle squeezes only do
+// part of the damage of a full one, so this finds the spot in between.
+function waxGone() {
+  const whole = Math.min(SQUEEZES - 1, Math.floor(wax.damage));
+  return blend(WAX_GONE[whole], WAX_GONE[whole + 1], wax.damage - whole);
+}
 
 function freshWax(pour) {
   // Scatter the middles of the tiles, nicely spread out over the squishy.
@@ -1845,8 +1952,9 @@ function freshWax(pour) {
 
   // The tiles are already in a random order, so tile 0 falls off first.
   const tiles = middles.map((middle, i) => ({ middle, edges: tileEdges(middles, i, wobble) }));
+  // "damage" counts the squeezes.
   // "pour" goes from 0 (just starting) to 1 (all set and hard).
-  wax = { tiles, squeezes: 0, pour };
+  wax = { tiles, damage: 0, pour };
   maskIsOld = true;
 }
 
@@ -1892,12 +2000,14 @@ function tileEdges(middles, i, wobble) {
   });
 }
 
+// "work" is how many squeezes' worth of wax to break.
 // "strength" is how hard you squeezed, from 0 to 1.
-function crackWax(strength = 0.6) {
-  if (wax.squeezes >= WAX_GONE.length - 1) return;   // no wax left
-  const before = Math.round(WAX_GONE[wax.squeezes] * TILES);
-  wax.squeezes++;
-  const after = Math.round(WAX_GONE[wax.squeezes] * TILES);
+function crackWax(work, strength) {
+  if (wax.damage >= SQUEEZES) return;                // no wax left
+  const before = Math.round(waxGone() * TILES);
+  wax.damage = Math.min(SQUEEZES, wax.damage + work);
+  if (SQUEEZES - wax.damage < 0.05) wax.damage = SQUEEZES;
+  const after = Math.round(waxGone() * TILES);
 
   const place = makePlacer(chosen, pose);
   for (const tile of wax.tiles.slice(before, after)) {
@@ -1959,7 +2069,7 @@ mask.width = mask.height = 1024;
 blurry.width = blurry.height = 96;
 
 function drawMask() {
-  const goneCount = Math.round(WAX_GONE[wax.squeezes] * TILES);
+  const goneCount = Math.round(waxGone() * TILES);
   const cutTiles = (paint, wide, tint) => {
     paint.setTransform(1, 0, 0, 1, 0, 0);
     paint.globalCompositeOperation = "source-over";
@@ -1981,9 +2091,9 @@ function drawMask() {
   cutTiles(blurry.getContext("2d"), 96, "rgb(0 0 255)");
 
   paint.globalCompositeOperation = "lighter";      // adds the colours together
-  if (goneCount) {
+  if (wax.damage) {
     // More and more cracks spread through the wax that is left.
-    const crackedCount = goneCount + (TILES - goneCount) * Math.min(1, wax.squeezes * 0.35);
+    const crackedCount = goneCount + (TILES - goneCount) * Math.min(1, wax.damage * 0.35);
     paint.lineJoin = paint.lineCap = "round";
     wax.tiles.forEach((tile, i) => {
       if (i < goneCount || i >= crackedCount) return;
@@ -2196,11 +2306,12 @@ function thump(when, length, pitch, loudness) {
 function playCrunch(strength) {
   if (!audio || muted) return;
   audio.resume().catch(() => {});
-  const loud = blend(0.3, 1, strength);
+  const gentle = strength < 0.35;             // only quiet crackles, with no snap
+  const loud = blend(0.12, 1, strength);
   let when = audio.currentTime + 0.005;
 
   // A few big snaps, unevenly spaced. The first is the loudest.
-  const snaps = Math.round(random(2, 3.4) + strength * 2);
+  const snaps = gentle ? 0 : Math.round(random(1.6, 3) + strength * 3);
   for (let i = 0; i < snaps; i++) {
     const power = loud * (i ? random(0.35, 0.8) : 1);
     burst(when, random(0.003, 0.007), random(3000, 5500), 0.5, power * 2.4, "highpass");      // crisp tick
@@ -2209,7 +2320,7 @@ function playCrunch(strength) {
     when += random(0.025, 0.11);
   }
   // Then little crumbly crackles that die away
-  const crackles = Math.round(random(12, 20) + strength * 14);
+  const crackles = gentle ? Math.round(random(6, 11)) : Math.round(random(10, 18) + strength * 18);
   for (let i = 0; i < crackles; i++) {
     const t = Math.random() ** 1.5;
     burst(audio.currentTime + 0.02 + t * random(0.35, 0.6), random(0.004, 0.02),
