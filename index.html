@@ -35,7 +35,7 @@
     --extras: 278px;                      /* height of the title, message and buttons */
     --ink: #1b1517;                       /* near-black, for the main text */
     --rose: #7d4353;                      /* muted dark rose, for small text */
-    --berry: #c2185b;                     /* deep berry pink, for the title and Start */
+    --berry: #c2185b;                     /* deep berry pink, for the title and Try again */
     --lime: #a3dc1f;                      /* marks the chosen one */
     /* Don't get so wide and thin that the top of your head is cut off */
     --wide: min(1600px, max(600px, (100vh - var(--extras)) * 2.1 + var(--panel) + var(--gap)));
@@ -131,9 +131,49 @@
   button:hover { background: rgb(255 255 255 / 0.95); }
   button:active { transform: scale(0.97); }
   button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
-  #button { min-width: 116px; border-color: var(--berry); background: var(--berry); color: white; }
-  #button:hover { background: #a3124b; }
-  button:disabled { opacity: 0.6; cursor: wait; }
+  #retry { border-color: var(--berry); background: var(--berry); color: white; }
+  #retry:hover { background: #a3124b; }
+
+  /* The small camera switch, in the corner of the webcam */
+  #camera {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    z-index: 2;
+    min-height: 40px;
+    padding: 8px 15px 8px 13px;
+    background: rgb(255 255 255 / 0.88);
+    font-size: 0.86rem;
+  }
+  #camera::before {           /* a lime dot when it is on */
+    content: "";
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 8px;
+    border-radius: 9px;
+    background: #b9a3a9;
+  }
+  #camera[aria-checked="true"]::before { background: var(--lime); box-shadow: 0 0 0 3px rgb(163 220 31 / 0.3); }
+
+  /* Steps to follow when something goes wrong. They cover the squishy. */
+  #help {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    padding: 62px 24px 24px;
+    background: #fdeeef;
+  }
+  #help[hidden] { display: none; }
+  #help-title { margin-top: auto; font-size: 1.5rem; text-align: center; }
+  #help ol { max-width: 28rem; margin: 0; padding-left: 1.3em; line-height: 1.45; }
+  #help li + li { margin-top: 6px; }
+  #retry { flex: none; margin-bottom: auto; }
 
   /* The "Pick your squishy" panel */
   #panel {
@@ -146,21 +186,7 @@
   }
   #reset { flex: none; width: 100%; padding: 16px; font-size: 1.1rem; }
 
-  /* Two tabs in one pill. The open one is white. */
-  #tabs {
-    flex: none;
-    display: flex;
-    gap: 4px;
-    padding: 4px;
-    border-radius: 999px;
-    background: rgb(125 67 83 / 0.13);
-  }
-  #tabs button { flex: 1; padding: 9px 6px; border-color: transparent; background: none; box-shadow: none; color: var(--rose); font-size: 0.95rem; }
-  #tabs button:hover { background: rgb(255 255 255 / 0.45); }
-  #tabs button[aria-selected="true"] { background: white; color: var(--ink); box-shadow: 0 3px 10px -3px rgb(110 50 66 / 0.35); }
-
   /* Only this grid scrolls, so Reset below it can always be seen. */
-  .list[hidden] { display: none; }
   .list {
     flex: 1;
     min-height: 0;
@@ -168,7 +194,7 @@
     scrollbar-width: thin;
     display: grid;
     grid-template-columns: 1fr 1fr;
-    grid-auto-rows: minmax(104px, 1fr);
+    grid-auto-rows: minmax(80px, 1fr);
     gap: 10px;
     margin: 0 -5px;
     padding: 5px;       /* room for the outlines */
@@ -193,7 +219,6 @@
   }
   .list label:hover { background: rgb(255 255 255 / 0.92); }
   .list canvas { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
-  .list label:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .number {
     position: absolute;
     top: 7px;
@@ -231,9 +256,8 @@
     #tagline { font-size: 0.72rem; }
     main { row-gap: 14px; }
     #panel { padding: 16px 18px; gap: 10px; }
-    #tabs button { padding: 6px; font-size: 0.88rem; }
     h2 { font-size: 1.02rem; }
-    .list { gap: 8px; grid-auto-rows: minmax(88px, 1fr); }
+    .list { gap: 8px; grid-auto-rows: minmax(66px, 1fr); }
     .list label { padding: 5px 4px 7px; font-size: 0.8rem; }
     #reset { padding: 12px; font-size: 1rem; }
   }
@@ -252,6 +276,9 @@
     small { font-size: 0.78rem; }
     #stage, #panel { border-radius: 20px; }
     #panel { padding: 12px 14px; gap: 6px; }
+    #camera { top: 8px; right: 8px; }
+    #help { gap: 8px; padding: 12px 20px; font-size: 0.92rem; }
+    #help-title { font-size: 1.1rem; }
   }
 
   /* Upright screens, like phones: the panel goes below the webcam and the page
@@ -260,24 +287,34 @@
     body { --edge: 16px; height: auto; min-height: 100vh; padding: 24px 16px 108px; }
     header, main { max-width: 700px; }
     h1 { font-size: clamp(2.6rem, 13vw, 4rem); }
-    main { display: flex; flex-direction: column; gap: 18px; }
-    #stage {                 /* from edge to edge, with room for the message below */
+    main { display: flex; flex-direction: column; gap: 14px; }
+    #stage {                 /* from edge to edge, with room for the squishies below */
       width: 100vw;
       margin-inline: calc(50% - 50vw);
-      height: min(100vw / var(--shape, 1.7778), max(54vh, 100vh - 330px));
-      height: min(100vw / var(--shape, 1.7778), max(54svh, 100svh - 330px));
+      height: min(100vw / var(--shape, 1.7778), max(45vh, 100vh - 412px));
+      height: min(100vw / var(--shape, 1.7778), max(45svh, 100svh - 412px));
       border-inline: 0;
       border-radius: 0;
     }
-    #controls { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+    #controls { display: contents; }
+    small { order: 1; }      /* below the panel */
     #message { min-height: 2.8em; }
-    #buttons { order: 1; }
-    small { order: 2; }
-    #button { flex: 1; }
+    #buttons { display: contents; }
+    #stage:has(#help:not([hidden])) { height: 350px; }
 
-    #panel { padding: 18px; }
-    .list { grid-auto-rows: 138px; }
-    .list label { font-size: 0.92rem; }
+    /* The squishies are in one row that you swipe sideways. */
+    #panel { padding: 16px 0 12px; }
+    #panel-title { padding: 0 18px; }
+    .list {
+      display: flex;
+      overflow: auto hidden;
+      scroll-snap-type: x proximity;
+      scroll-padding: 18px;
+      scrollbar-width: none;
+      margin: 0;
+      padding: 5px 18px 14px;
+    }
+    .list label { flex: 0 0 118px; height: 136px; scroll-snap-align: start; }
 
     body::after {             /* the frosted bar behind the two buttons */
       content: "";
@@ -288,7 +325,7 @@
       border-top: 1px solid white;
       box-shadow: 0 -8px 24px rgb(110 50 66 / 0.1);
     }
-    #mute, #reset {
+    #sound, #reset {
       position: fixed;
       z-index: 1;
       bottom: 16px;
@@ -297,7 +334,7 @@
       font-size: 1rem;
       width: calc(50% - 22px);
     }
-    #mute  { left: 16px; }
+    #sound { left: 16px; }
     #reset { right: 16px; }
   }
 </style>
@@ -313,27 +350,28 @@
       <!-- "playsinline" stops iPhones from opening the video full screen -->
       <video id="video" autoplay muted playsinline aria-hidden="true"></video>
       <canvas id="canvas" width="1280" height="720" role="img"></canvas>
+      <button id="camera" type="button" role="switch" aria-checked="true">Camera on</button>
+      <!-- Only shown if the camera or the hand tracker doesn't work -->
+      <div id="help" role="alert" hidden>
+        <h2 id="help-title"></h2>
+        <ol id="help-steps"></ol>
+        <button id="retry" type="button">Try again</button>
+      </div>
     </div>
 
     <section id="controls" aria-label="Webcam controls">
       <!-- role="status" makes screen readers read out new messages -->
-      <p id="message" role="status">Press Start, then hold up your open hand.</p>
+      <p id="message" role="status">Getting your squishy ready...</p>
       <div id="buttons">
-        <button id="button" type="button">Start</button>
-        <button id="mute" type="button">Mute sound</button>
+        <button id="sound" type="button">Tap for sound</button>
       </div>
       <small>Your video stays on this device. It is never uploaded or saved.</small>
     </section>
 
     <section id="panel" aria-labelledby="panel-title">
-      <div id="tabs" role="tablist" aria-label="Squishies or slimes">
-        <button id="squishies-tab" role="tab" type="button" aria-selected="true" aria-controls="choices">Squishies</button>
-        <button id="slimes-tab" role="tab" type="button" aria-selected="false" aria-controls="slimes" tabindex="-1">Slimes</button>
-      </div>
       <h2 id="panel-title">Pick your squishy</h2>
-      <!-- The JavaScript fills these lists in -->
+      <!-- The JavaScript fills this list in -->
       <div id="choices" class="list" role="radiogroup" aria-labelledby="panel-title"></div>
-      <div id="slimes" class="list" role="radiogroup" aria-labelledby="panel-title" hidden></div>
       <button id="reset" type="button">Reset</button>
     </section>
   </main>
@@ -344,8 +382,8 @@
    ============================================================ */
 const SQUISHY_SIZE = 1.3;   // bigger number = bigger squishy
 const SQUASH_TIME  = 0.07;  // seconds it lags behind your squeeze (smaller = snappier)
+// (How soft each squishy is, and how slowly it rises, is in the list in part 8.)
 const STAY_TIME    = 0.35;  // seconds it stays squashed after you let go
-const RISE_TIME    = 2.5;   // seconds it takes to rise back up
 const FOLLOW       = 30;    // how quickly it chases your hand
 const STEADY       = 0.9;   // smaller = steadier when your hand is still
 const KEEP_UP      = 3;     // bigger = keeps up better when your hand moves
@@ -369,16 +407,18 @@ const stage   = find("stage");
 const video   = find("video");
 const canvas  = find("canvas");
 const message = find("message");
-const button  = find("button");
+const help    = find("help");
+const cameraButton = find("camera");
+const soundButton  = find("sound");
 
 let handTracker = null;    // MediaPipe, once it has loaded
-let trackerBusy = false;   // true while it switches between 1 and 2 hands
 let stream = null;         // the camera, while it is on
 let lastVideoTime = -1;    // so we only check each video picture once
 let lastFrameTime = 0;
 let lastHandTime = 0;      // when we last saw a hand
 let hand = null;           // the newest hand measurements (or null)
 let steady = null;         // the smoothed-out hand points
+let handSeen = false;      // has it seen a hand since the camera came on?
 let handWasOpen = false;   // a squeeze only counts after an open hand
 
 let chosen;                // the squishy you picked
@@ -402,6 +442,8 @@ function restInMiddle() {
   Object.assign(pose, {
     x: frame.w / 2, y: frame.h / 2,
     size: Math.min(frame.w, frame.h) * 0.62,
+    full: Math.min(frame.w, frame.h) * 0.62,        // its size once it has popped up
+    pop: 1,           // 0 = just appearing, 1 = full size
     facing: unit({ x: 0.12, y: -0.36, z: -0.9 }),   // the way its front points
     up:     unit({ x: 0.08, y: -0.9,  z: -0.36 }),  // towards your fingers
     squash: 0,        // 0 = normal, 1 = fully squashed
@@ -438,62 +480,71 @@ function say(text) {
 
 /* ============================================================
    4. STARTING AND STOPPING
+   The camera and the hand tracker start as soon as the page opens.
    ============================================================ */
-button.addEventListener("click", () => stream ? stop() : start());
+let attempt = 0;             // counts the tries, so an old one can't interfere
+let trackerLoading = null;   // the download, so it only happens once
 
 async function start() {
-  button.disabled = true;
-  wakeSound();
+  const mine = ++attempt;
+  help.hidden = true;
+  showCamera(true);
+  say("Getting your squishy ready...");
+  const tracker = getTracker();         // both load at the same time
+  tracker.catch(() => {});              // a problem with this is dealt with below
 
   // Step A: ask for the camera.
-  say("Please allow the camera when your browser asks.");
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("no camera support");
-    stream = await navigator.mediaDevices.getUserMedia({
+    const camera = await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }
     });
-    video.srcObject = stream;
+    if (mine !== attempt) {             // you switched it off while it was starting
+      camera.getTracks().forEach(track => track.stop());
+      return;
+    }
+    stream = camera;
+    // If the camera is unplugged or switched off later, tell the user.
+    camera.getVideoTracks()[0].addEventListener("ended", () => {
+      if (mine === attempt) stop(cameraProblem({ name: "Ended" }));
+    });
+    video.srcObject = camera;
     await video.play();
   } catch (error) {
+    if (mine !== attempt) return;
     console.error(error);
     stop(cameraProblem(error));
     return;
   }
-
-  // If the camera is unplugged or switched off later, tell the user.
-  stream.getVideoTracks()[0].addEventListener("ended", () =>
-    stop("The camera stopped. Check it is connected, then press Start again."));
-  pose.visible = 0;
-  slime.fade = 0;
+  if (mine !== attempt) return;
+  pose.visible = 0;                     // it waits for your hand
   drawEverything();
 
-  // Step B: load the hand tracker (only needed the first time).
+  // Step B: wait for the hand tracker, if it isn't ready yet.
   try {
-    if (!handTracker) {
-      say("Warming up the squishy. The first time can take a little while.");
-      handTracker = await loadHandTracker();
-    }
+    handTracker = await tracker;
   } catch (error) {
+    if (mine !== attempt) return;
     console.error(error);
-    stop("The hand tracker could not load. Check your internet, then press Start again.");
+    stop({ title: "The hand tracker could not load", steps: [
+      "Check that you are connected to the internet.",
+      "If you use an ad blocker, turn it off for this page.",
+      "Press Try again."] });
     return;
   }
-  if (!stream) return;   // the camera went away while we were loading
-  await countHands();    // you may have changed tabs while it loaded
-  if (!stream) return;
+  if (mine !== attempt) return;
 
-  button.textContent = "Stop";
-  button.disabled = false;
-  handWasOpen = false;
+  handWasOpen = handSeen = false;
   frameTime = 16;
   startedAt = lastHandTime = lastFrameTime = performance.now();
-  say(mode === "slimes" ? "Hold up both hands, close together." : "Hold up your open hand.");
-  if (mode === "slimes") freshSlime();
+  say("Hold up your hand");
   requestAnimationFrame(everyFrame);
 }
 
-function stop(text = "Camera is off. Press Start to play again.") {
+// Turns the camera off. "problem" is what went wrong, if anything did.
+function stop(problem) {
+  attempt++;
   stream?.getTracks().forEach(track => track.stop());   // really turns the camera off
   stream = null;
   hand = steady = null;
@@ -502,26 +553,41 @@ function stop(text = "Camera is off. Press Start to play again.") {
   lastVideoTime = -1;
   shards = [];
   wax.pour = 1;
-  videoIsReady = false;
   restInMiddle();
   measureView();
-  freshSlime(true);
   drawEverything();
-  button.textContent = "Start";
-  button.disabled = false;
-  say(text);
+  showCamera(false);
+  help.hidden = !problem;
+  if (problem) {
+    find("help-title").textContent = problem.title;
+    find("help-steps").replaceChildren(...problem.steps.map(step => {
+      const item = document.createElement("li");
+      item.textContent = step;
+      return item;
+    }));
+  }
+  say(problem ? "Follow the steps, then press Try again." : "The camera is off. Turn it on to play.");
 }
 
-// Squishies need one hand and slimes need two. Looking for a second hand is
-// extra work, so we only ask for it when it is needed.
-async function countHands() {
-  if (!handTracker) return;
-  const wanted = mode;
-  trackerBusy = true;
-  try { await handTracker.setOptions({ numHands: wanted === "slimes" ? 2 : 1 }); }
-  catch (error) { console.error(error); }
-  trackerBusy = false;
-  if (wanted !== mode) await countHands();       // you changed tabs again meanwhile
+function showCamera(on) {
+  cameraButton.setAttribute("aria-checked", on);
+  cameraButton.textContent = on ? "Camera on" : "Camera off";
+}
+cameraButton.addEventListener("click", () =>
+  cameraButton.getAttribute("aria-checked") === "true" ? stop() : start());
+find("retry").addEventListener("click", start);
+
+// Phones pause the video when you look at another app. Carry on afterwards.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && stream) video.play().catch(() => {});
+});
+
+function getTracker() {
+  trackerLoading ??= loadHandTracker().catch(error => {
+    trackerLoading = null;              // so that Try again really tries again
+    throw error;
+  });
+  return trackerLoading;
 }
 
 async function loadHandTracker() {
@@ -530,23 +596,34 @@ async function loadHandTracker() {
   const make = delegate => HandLandmarker.createFromOptions(files, {
     baseOptions: { modelAssetPath: HAND_MODEL, delegate },
     runningMode: "VIDEO",
-    numHands: mode === "slimes" ? 2 : 1
+    numHands: 1
   });
   // The graphics chip (GPU) is faster. If it won't work, use the normal chip.
   try { return await make("GPU"); }
   catch { return await make("CPU"); }
 }
 
+// Simple steps to fix each kind of camera problem
 function cameraProblem(error) {
+  const apple = /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   switch (error.name) {
     case "NotAllowedError":
-      return "The camera is blocked. Click the icon beside the web address, allow the camera, then press Start again.";
+      return { title: "The camera is blocked", steps: apple
+        ? ["Tap the small icon beside the web address.", "Open the website settings and set Camera to Allow.", "Press Try again. If that doesn't work, reload the page."]
+        : ["Click the small icon beside the web address.", "Set Camera to Allow.", "Press Try again. If that doesn't work, reload the page."] };
     case "NotFoundError":
-      return "I can't find a camera. Plug one in, then press Start again.";
+      return { title: "I can't find a camera", steps: [
+        "Plug in a webcam, or uncover the one you have.", "Check that it is switched on.", "Press Try again."] };
     case "NotReadableError":
-      return "The camera is busy. Close other apps that use it, then press Start again.";
+      return { title: "The camera is busy", steps: [
+        "Close other apps that use the camera, like video calls.", "Press Try again."] };
+    case "Ended":
+      return { title: "The camera stopped", steps: [
+        "Check that it is still connected.", "Close other apps that use the camera.", "Press Try again."] };
     default:
-      return "The camera could not start. Open this page with an https:// address in an up-to-date browser, then try again.";
+      return { title: "The camera could not start", steps: [
+        "Open this page in an up-to-date Safari, Chrome, Edge or Firefox.",
+        "Check that the web address starts with https://", "Press Try again."] };
   }
 }
 
@@ -566,10 +643,6 @@ function everyFrame(now) {
 
   // Keep the drawing the same shape as the video (phones can rotate).
   if (video.videoWidth && (frame.w !== video.videoWidth || frame.h !== video.videoHeight)) {
-    // The slime keeps its place in the picture.
-    const across = video.videoWidth / frame.w, down = video.videoHeight / frame.h;
-    for (let i = 0; i < DOTS; i++) { slime.x[i] *= across; slime.y[i] *= down; }
-    for (const end of slime.ends) { end.x *= across; end.y *= down; }
     frame.w = video.videoWidth;
     frame.h = video.videoHeight;
     stage.style.setProperty("--shape", video.videoWidth / video.videoHeight);
@@ -577,15 +650,13 @@ function everyFrame(now) {
   }
 
   // Look for a hand in each new video picture. This happens on your device.
-  if (video.readyState >= 2 && video.currentTime !== lastVideoTime && !trackerBusy) {
+  if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
     const gap = video.currentTime - lastVideoTime;   // seconds between pictures
     lastVideoTime = video.currentTime;
     try {
       const result = handTracker.detectForVideo(video, performance.now());
-      if (mode === "slimes") {
-        gripHands(result.landmarks, result.handedness.map(h => h[0].score), gap, now);
-        copyVideo();
-      } else if (result.landmarks.length) {
+      if (result.landmarks.length) {
+        handSeen = true;
         const before = hand ? hand.closed : 0;
         steady = steadyPoints(result.landmarks[0], gap, steady);
         hand = measureHand(steady);
@@ -594,35 +665,31 @@ function everyFrame(now) {
         lastHandTime = now;
       } else if (now - lastHandTime > 250) {
         hand = steady = null;   // really gone, not just a blink
+        handWasOpen = false;
       }
     } catch (error) {
       console.error(error);
-      handTracker = null;   // load a fresh one next time
-      stop("The hand tracker had a hiccup. Press Start to try again.");
+      handTracker = trackerLoading = null;   // load a fresh one next time
+      stop({ title: "The hand tracker had a hiccup", steps: ["Press Try again.", "If that doesn't work, reload the page."] });
       return;
     }
   }
 
-  if (mode === "slimes") {
-    moveSlime(seconds, now);
-    say(slimeHint(now));
-  } else {
-    // One squeeze = an open hand that then closes.
-    if (hand) {
-      if (hand.closed < 0.35) handWasOpen = true;
-      if (wax.pour < 1) handWasOpen = false;     // wait for the wax to set
-      if (hand.closed > 0.6 && handWasOpen) {
-        handWasOpen = false;
-        crackWax(clamp((squeezeSpeed - 1) / 6, 0, 1));
-      }
-      say(hint());
-    } else if (now - lastHandTime > 900) {
-      say("I can't see your hand. Hold it up to the camera, in good light.");
+  // One squeeze = an open hand that then closes.
+  if (hand) {
+    if (hand.closed < 0.35) handWasOpen = true;
+    if (wax.pour < 1) handWasOpen = false;     // wait for the wax to set
+    if (hand.closed > 0.6 && handWasOpen) {
+      handWasOpen = false;
+      crackWax(clamp((squeezeSpeed - 1) / 6, 0, 1));
     }
-    moveSquishy(seconds);
-    pourWax(seconds);
-    moveShards(seconds);
+    say(hint());
+  } else if (now - lastHandTime > (handSeen ? 900 : 8000)) {
+    say("I can't see your hand. Hold it up to the camera, in good light.");
   }
+  moveSquishy(seconds);
+  pourWax(seconds);
+  moveShards(seconds);
   drawEverything();
   requestAnimationFrame(everyFrame);
 }
@@ -717,16 +784,20 @@ function measureHand(p) {
 function moveSquishy(seconds) {
   if (hand) {
     // If the squishy was hidden, jump to the hand. Otherwise glide to it.
-    const amount = pose.visible < 0.05 ? 1 : 1 - Math.exp(-FOLLOW * seconds);
+    const hidden = pose.visible < 0.05;
+    const amount = hidden ? 1 : 1 - Math.exp(-FOLLOW * seconds);
+    if (hidden) { pose.pop = calm.matches ? 1 : 0; playPop(); }
     pose.x = blend(pose.x, hand.x, amount);
     pose.y = blend(pose.y, hand.y, amount);
-    pose.size = blend(pose.size, hand.size * SQUISHY_SIZE, amount);
+    pose.full = blend(pose.full, hand.size * SQUISHY_SIZE, amount);
     pose.up = blendArrow(pose.up, hand.up, amount);
     pose.facing = blendArrow(pose.facing, hand.facing, amount);
   }
 
-  // Fade in when there is a hand, and fade out when there isn't.
-  pose.visible = clamp(pose.visible + (hand ? 6 : -4) * seconds, 0, 1);
+  // It pops up in your hand quickly, and fades out gently when you leave.
+  pose.visible = clamp(pose.visible + (hand ? 9 : -1.6) * seconds, 0, 1);
+  pose.pop = Math.min(1, pose.pop + seconds / 0.24);
+  pose.size = pose.full * (1 - 0.5 * (1 - pose.pop) ** 3);
 
   const before = pose.squash;
   if (wax.pour < 1) {
@@ -752,7 +823,7 @@ function moveSquishy(seconds) {
 // How far the squishy can bend: 0 = not at all, 1 = all the way.
 // A whole wax shell is hard. Each crack suddenly lets it give way more.
 function softness() {
-  return wax.squeezes === 0 ? 0.05 : blend(0.35, 1, WAX_GONE[wax.squeezes]);
+  return chosen.soft * (wax.squeezes === 0 ? 0.05 : blend(0.35, 1, WAX_GONE[wax.squeezes]));
 }
 
 // Slow-rising foam. "press" is how hard your hand is squeezing, 0 to 1.
@@ -771,7 +842,7 @@ function squashLikeFoam(press, seconds) {
   // distance that is left, so it starts faster and gets slower.
   pose.letGoTime += seconds;
   const start = clamp((pose.letGoTime - STAY_TIME) / 0.2, 0, 1);
-  pose.squash = blend(pose.squash, press, 1 - Math.exp(-seconds * start * 3.5 / RISE_TIME));
+  pose.squash = blend(pose.squash, press, 1 - Math.exp(-seconds * start * 3.5 / chosen.rise));
   if (pose.squash < 0.003) pose.squash = 0;
 }
 
@@ -857,7 +928,12 @@ function moveShards(seconds) {
      depth   - how thick it is          lift - how high up it starts
      paint   - the colour at each spot
      feel    - [shininess, foam grain, fuzz], each from 0 to 1
+     cap     - how finely the flat front is painted
    "extras" adds small parts, like sprinkles or a leaf.
+   "soft" is how far it squashes (1 = the most), and "rise" is how many
+   seconds it takes to rise again.
+   "lean" tips its top towards you.
+   "outline" is the whole shape's edge, if it is made of several layers.
    ============================================================ */
 const wave = a => 0.07 * Math.sin(a * 5 + 0.6) + 0.05 * Math.sin(a * 8 + 2);   // drippy icing
 
@@ -866,6 +942,29 @@ const roundBox = (a, w, h, corner) =>
   (Math.abs(Math.cos(a) / w) ** corner + Math.abs(Math.sin(a) / h) ** corner) ** (-1 / corner);
 
 const pearEdge = a => 0.39 + 0.19 * Math.max(0, Math.sin(a)) ** 3;
+
+// A round, puffy disc seen from the side, like a pancake. "c" says how near
+// to the front the slice is, and this is how far its edge is at that angle.
+function discEdge(a, c, wide, tall) {
+  const near = 1 - c * c;                       // 0 in the middle, 1 at the very front
+  const p = (Math.cos(a) / wide) ** 2, q = (Math.sin(a) / tall) ** 2;
+  const b = 2 * p * near + q, left = Math.max(0, 1 - near * near);
+  return Math.sqrt(2 * left / (b + Math.sqrt(b * b + 4 * p * p * left)));
+}
+
+// A slice of bread: a rounded square with a puffy top
+const toastEdge = a => roundBox(a, 0.44, 0.45, 5)
+  + 0.05 * (Math.exp(-(((a - 0.55) / 0.24) ** 2)) + Math.exp(-(((a - Math.PI + 0.55) / 0.24) ** 2)));
+
+// A wedge of melon: two straight sides and a curved rind, with soft corners
+function wedgeEdge(a) {
+  const sides = [0.62, Math.PI - 0.62].map(n => Math.max(0, Math.cos(a - n)) / 0.245);
+  const b = 0.42 * Math.sin(a), rind = b + Math.sqrt(b * b + 0.78 ** 2 - 0.42 ** 2);
+  return (sides[0] ** 9 + sides[1] ** 9 + (1 / rind) ** 9) ** (-1 / 9);
+}
+
+// The folds of a dumpling: 1 = deep in a fold, 0 = on top of one
+const pleat = (x, y) => (0.5 - 0.5 * Math.cos(Math.atan2(x, 0.47 - y) * 13)) ** 2.2;
 
 // Colours are written like "#e8b06a". Light sums only work out properly on
 // "linear" numbers, so this converts them.
@@ -880,10 +979,16 @@ const PEACH = colour("#f5b27c"), PEACH_BLUSH = colour("#dc6a5c");
 const MOCHI = colour("#f3ece6"), MOCHI_SHADE = colour("#dccfe0");
 const SKIN = colour("#2f4a22"), FLESH = colour("#a9bf55"), FLESH_PALE = colour("#efe39a"), PIT = colour("#9a6236");
 const LEAF = colour("#5f8a3c"), STEM = colour("#6b4a2c"), BLACK = colour("#0d0b0c");
+const GOLDEN = colour("#c07a35"), CAKE = colour("#f3d596"), SYRUP = colour("#a4520f"), SYRUP_DEEP = colour("#7c3608");
+const LILAC = colour("#a88bc9"), LILAC_PALE = colour("#c3abdc"), CREAM = colour("#f8efe0");
+const WRAPPER = colour("#f4ead6"), WRAPPER_SHADE = colour("#d3bd98");
+const CRUST = colour("#a5652c"), CRUMB = colour("#f3dcae"), TOASTED = colour("#dda75f");
+const MELON = colour("#df4a4f"), MELON_PALE = colour("#ee8f86"), RIND_WHITE = colour("#edf0cf"), RIND = colour("#6fa04a"), RIND_DARK = colour("#2f6b35"), SEED = colour("#2b1712");
 
 const SQUISHIES = [
   {
     name: "Strawberry donut",
+    soft: 0.95, rise: 2.5,
     wax: "#f3ddd0",
     eyes: { x: 0.085, y: -0.36, w: 0.026, h: 0.036 },
     layers: [
@@ -921,6 +1026,7 @@ const SQUISHIES = [
   },
   {
     name: "Butter stick",
+    soft: 0.75, rise: 3.4,
     wax: "#efe0b4",
     eyes: { x: 0.075, y: 0.02, w: 0.026, h: 0.037, middle: 0.19 },
     layers: [
@@ -942,6 +1048,7 @@ const SQUISHIES = [
   },
   {
     name: "Peach",
+    soft: 0.86, rise: 2.7,
     wax: "#f3d9c0",
     eyes: { x: 0.095, y: -0.07, w: 0.027, h: 0.038 },
     layers: [
@@ -964,6 +1071,7 @@ const SQUISHIES = [
   },
   {
     name: "Sleepy mochi",
+    soft: 1, rise: 3.8,
     wax: "#e6dcdf",
     eyes: { x: 0.1, y: -0.02, w: 0.04, h: 0.013 },     // nearly shut
     layers: [
@@ -974,6 +1082,7 @@ const SQUISHIES = [
   },
   {
     name: "Avocado half",
+    soft: 0.8, rise: 2.2,
     wax: "#e3e6c6",
     eyes: { x: 0.062, y: -0.11, w: 0.021, h: 0.029 },
     layers: [
@@ -989,6 +1098,138 @@ const SQUISHIES = [
       { radius: (a, c) => 0.2 * c, y: -0.14, depth: 0.15, lift: 0.17, from: 0,
         feel: [0.3, 0.35, 0.1], waxed: true, paint: () => PIT }
     ]
+  },
+  {
+    name: "Pancake stack",
+    soft: 0.95, rise: 2, lean: 0.8,
+    wax: "#f0dcb8",
+    eyes: { x: 0.1, y: -0.07, w: 0.026, h: 0.036 },
+    outline: a => roundBox(a, 0.53, 0.4, 3.4),
+    layers: [
+      ...[[-0.265, 0.525], [-0.07, 0.505], [0.125, 0.515]].map(([y, wide]) => ({
+        y, depth: wide * 0.84, radius: (a, c) => discEdge(a, c, wide, 0.115),
+        feel: [0.05, 0.9, 0.5], waxed: true,
+        // Golden on the top and bottom, and pale and fluffy around the side
+        paint: spot => mixColour(CAKE, GOLDEN, smooth(0.45, 0.9, Math.abs(spot.y - y) / 0.115))
+      })),
+      // The pat of butter on top
+      { y: 0.27, depth: 0.12, lift: 0.1, radius: (a, c) => roundBox(a, 0.135 - 0.03 * (1 - c), 0.05 - 0.012 * (1 - c), 5),
+        feel: [0.3, 0.3, 0.1], waxed: true, paint: () => BUTTER_PALE }
+    ],
+    extras(model) {
+      // Syrup covers the top, rolls over the edge and runs down in drips.
+      model.surface(40, 160, (v, u) => {
+        const a = u * Math.PI * 2;
+        const drip = 0.04 + 0.27 * Math.max(0, Math.sin(a * 3 + 1.2)) ** 6 + 0.13 * Math.max(0, Math.sin(a * 5 + 0.2)) ** 6;
+        const over = smooth(0, 0.62, v), down = Math.max(0, v - 0.62) / 0.38;
+        const angle = Math.PI / 2 * (1 - over * 0.98);
+        const thick = 0.016 * (1 - v ** 9);
+        const across = Math.sqrt(Math.abs(Math.cos(angle)));
+        const x = Math.cos(a) * across * (0.515 + thick), z = Math.sin(a) * across * (0.433 + thick);
+        return [x, 0.125 + Math.sin(angle) * (0.115 + thick) - down * drip, z];
+      }, ({ v }) => mixColour(SYRUP, SYRUP_DEEP, smooth(0.5, 1, v)), [0.5, 0.05, 0]);
+    }
+  },
+  {
+    name: "Macaron",
+    soft: 0.72, rise: 1.7, lean: 0.5,
+    wax: "#e4d9ea",
+    eyes: { x: 0.095, y: 0.2, w: 0.026, h: 0.036 },
+    outline: a => roundBox(a, 0.52, 0.38, 3),
+    layers: [
+      ...[1, -1].map(way => ({
+        y: way * 0.2, depth: 0.44, feel: [0.12, 0.45, 0.3], waxed: true,
+        radius: (a, c) => discEdge(a, c, 0.515, Math.sin(a) * way > 0 ? 0.19 : 0.1),
+        paint: spot => mixColour(LILAC, LILAC_PALE, smooth(0.02, 0.17, (spot.y - way * 0.2) * way))
+      })),
+      { y: 0, depth: 0.4, radius: (a, c) => discEdge(a, c, 0.475, 0.12),
+        feel: [0.18, 0.4, 0.2], waxed: true, paint: () => CREAM }
+    ],
+    extras(model) {
+      // The frilly "feet" that every good macaron has
+      for (const way of [1, -1]) {
+        model.surface(12, 180, (v, u) => {
+          const a = u * Math.PI * 2, b = v * Math.PI * 2;
+          const frill = 0.007 * Math.sin(a * 31) + 0.005 * Math.sin(a * 47 + way + b * 2) + 0.004 * Math.sin(a * 19 + 2);
+          const r = 0.485 + (0.036 + frill) * Math.cos(b);
+          return [Math.cos(a) * r, way * 0.115 + (0.037 + frill) * Math.sin(b), Math.sin(a) * r * 0.855];
+        }, () => LILAC_PALE, [0.03, 1, 0.2]);
+      }
+    }
+  },
+  {
+    name: "Dumpling",
+    soft: 1, rise: 3.1, lean: 0.4,
+    wax: "#ece4d3",
+    eyes: { x: 0.095, y: -0.13, w: 0.026, h: 0.036 },
+    layers: [
+      { radius: (a, c) => (roundBox(a, 0.54, 0.38, 2.3) + 0.075 * Math.exp(-(((a - Math.PI / 2) / 0.2) ** 2))) * (1 - 0.88 * (1 - c) ** 1.2),
+        y: -0.02, depth: 0.36, feel: [0.1, 0.45, 0.5], waxed: true,
+        // Neat folds that spread out from the twist at the top
+        dip: (x, y) => 0.042 * pleat(x, y) * smooth(-0.1, 0.12, y),
+        paint: ({ x, y }) => mixColour(WRAPPER, WRAPPER_SHADE, clamp(pleat(x, y) * smooth(-0.1, 0.12, y) * 0.75 + smooth(-0.1, -0.42, y) * 0.5, 0, 1)) }
+    ],
+    extras(model, squishy) {
+      // The little twist where all the folds meet
+      const z = surface(squishy, 0, 0.36);
+      model.surface(16, 40, (v, u) => {
+        const a = u * Math.PI * 2, r = 0.085 * Math.sin(Math.PI * (0.06 + v * 0.94)) ** 0.7 * (1 + 0.13 * Math.sin(a * 6 + v * 5));
+        return [Math.cos(a) * r, 0.33 + v * 0.11, z * 0.35 + Math.sin(a) * r];
+      }, () => WRAPPER, [0.1, 0.45, 0.5]);
+    }
+  },
+  {
+    name: "Butter toast",
+    soft: 0.82, rise: 2.3,
+    wax: "#ecd7b0",
+    eyes: { x: 0.095, y: -0.17, w: 0.026, h: 0.037 },
+    layers: [
+      { radius: (a, c) => toastEdge(a) - 0.035 * (1 - c), depth: 0.17, cap: 24,
+        feel: [0.04, 1, 0.4], waxed: true,
+        paint({ inward, flat, height }) {
+          if (!flat) return mixColour(CRUST, CRUMB, height > 0 ? 0 : 0.1);
+          return mixColour(mixColour(CRUMB, TOASTED, smooth(0.35, 0.9, inward) * 0.8), CRUST, smooth(0.9, 0.97, inward));
+        } },
+      { radius: (a, c) => roundBox(a, 0.135 - 0.03 * (1 - c), 0.125 - 0.03 * (1 - c), 5), y: 0.12, depth: 0.065, lift: 0.165, from: 0,
+        feel: [0.35, 0.25, 0.1], waxed: true, paint: () => BUTTER_PALE }
+    ],
+    extras(model) {
+      // The melted butter, spreading out and running down
+      model.surface(14, 90, (v, u) => {
+        const a = u * Math.PI * 2;
+        const r = (roundBox(a, 0.2, 0.18, 3.5) + 0.024 * Math.sin(a * 3 + 1) + 0.018 * Math.sin(a * 5)
+          + 0.1 * Math.exp(-(((a - 5.35) / 0.17) ** 2)) + 0.07 * Math.exp(-(((a - 4.05) / 0.15) ** 2))) * v;
+        return [Math.cos(a) * r, 0.12 + Math.sin(a) * r, 0.168 + 0.02 * Math.sqrt(1 - v * v)];
+      }, () => BUTTER, [0.5, 0.05, 0]);
+    }
+  },
+  {
+    name: "Watermelon slice",
+    soft: 0.78, rise: 2.1,
+    wax: "#f1d3cc",
+    eyes: { x: 0.1, y: -0.02, w: 0.031, h: 0.044 },
+    layers: [
+      { radius: (a, c) => wedgeEdge(a) - 0.05 * (1 - c), depth: 0.19, cap: 34,
+        feel: [0.14, 0.7, 0.2], waxed: true,
+        paint({ x, y }) {
+          // Every ring is measured from the point of the slice.
+          const far = Math.hypot(x, y - 0.42), a = Math.atan2(x, 0.42 - y);
+          const rind = mixColour(RIND, RIND_DARK, smooth(0.1, 0.5, Math.sin(a * 26 + Math.sin(far * 60) * 0.5)));
+          const edge = mixColour(mixColour(MELON, MELON_PALE, smooth(0.6, 0.665, far)), RIND_WHITE, smooth(0.66, 0.69, far));
+          return mixColour(edge, rind, smooth(0.715, 0.735, far));
+        } }
+    ],
+    extras(model, squishy) {
+      for (const [x, y, lean] of [[0, 0.24, 0], [-0.075, 0.13, -0.3], [0.08, 0.14, 0.3], [-0.25, -0.06, -0.5], [0.25, -0.05, 0.5],
+                                  [-0.34, -0.17, -0.6], [-0.15, -0.17, -0.25], [0.02, -0.13, 0], [0.18, -0.175, 0.3], [0.35, -0.16, 0.6]]) {
+        const z = surface(squishy, x, y);
+        model.surface(8, 14, (v, u) => {      // a small, flat teardrop
+          const a = u * Math.PI * 2, r = Math.sin(v * Math.PI / 2);
+          const ex = Math.cos(a) * r * 0.0125 * (1 - 0.45 * Math.sin(a)), ey = Math.sin(a) * r * 0.022;
+          return [x + ex * Math.cos(lean) - ey * Math.sin(-lean), y + ex * Math.sin(-lean) + ey * Math.cos(lean), z - 0.003 + 0.01 * Math.cos(v * Math.PI / 2)];
+        }, () => SEED, [0.45, 0.1, 0]);
+      }
+    }
   }
 ];
 
@@ -1001,17 +1242,20 @@ const SQUISHIES = [
 const WAX_THICK = 0.045;
 
 // Three arrows: across the squishy, up it, and out of its front
-function arrows(at) {
-  const out = at.facing;
-  const side = unit(cross(at.up, out));
-  return { side, up: cross(out, side), out };
+// "lean" tips its top towards you, so you can see what is up there.
+function arrows(at, lean = 0) {
+  const side = unit(cross(at.up, at.facing));
+  const up = cross(at.facing, side);
+  const mix = (a, m, b, n) => ({ x: a.x * m + b.x * n, y: a.y * m + b.y * n, z: a.z * m + b.z * n });
+  const c = Math.cos(lean), s = Math.sin(lean);
+  return { side, up: mix(up, c, at.facing, s), out: mix(at.facing, c, up, -s) };
 }
 
 // The graphics chip does the same sums in "squashShape" below.
 // This copy is for working out where broken bits of wax come from.
 function makePlacer(squishy, at) {
   const s = at.squash;
-  const { side, up, out } = arrows(at);
+  const { side, up, out } = arrows(at, squishy.lean);
   // Squashing makes it shorter and thicker. (It gets wider below.)
   const tall = at.size * (1 - 0.45 * s);
   const deep = at.size * (1 + 0.3 * s);
@@ -1127,8 +1371,8 @@ class Model {
 
   // One of the puffy layers from the list above
   layer(layer) {
-    const { radius, hole, depth, paint, feel, dip, lift = 0, y = 0, from = -Math.PI / 2 } = layer;
-    const bend = hole ? 44 : 28, cap = hole ? 0 : 14;      // the cap covers the flat top
+    const { radius, hole, depth, paint, feel, dip, lift = 0, y = 0, from = -Math.PI / 2, cap: rings = 14 } = layer;
+    const bend = hole ? 44 : 28, cap = hole ? 0 : rings;      // the cap covers the flat top
     const to = hole ? Math.PI * 1.5 : Math.PI / 2;
     const inwardAt = row => row <= bend ? 1 : 1 - (row - bend) / cap;
     this.surface(bend + cap, 100, (v, u, row) => {
@@ -1236,8 +1480,7 @@ const MOVE_CORNERS = `
     gl_Position = vec4(spot.x / uScreen.x * 2.0 - 1.0, 1.0 - spot.y / uScreen.y * 2.0, spot.z / uDeep, 1.0);
   }`;
 
-// Lights and randomness, shared by the squishies and the slime
-const LIGHTING = `
+const COLOUR_DOTS = `
   precision highp float;
   uniform sampler2D uNoise;             // random grain
   // x is mirrored by the page, so +x here is the LEFT of the screen.
@@ -1274,10 +1517,6 @@ const LIGHTING = `
     c = pow(max(c, 0.0), vec3(1.0 / 2.2));
     return c + (random(vec3(gl_FragCoord.xy, 1.0)) - 0.5) / 255.0;
   }
-`;
-
-const COLOUR_DOTS = `
-  ${LIGHTING}
   uniform int uKind;                    // 0 foam, 1 wax, 2 soft shadow
   uniform float uSquash, uFade, uCut, uSize, uFront, uShine, uSolid;
   uniform vec3 uWax;
@@ -1384,10 +1623,10 @@ let program, spots = {};         // the chip's program, and where its settings l
 let square, streamShape, maskPicture, flakes;
 let maskIsOld = true;
 
-// Turn two of the little programs into one the graphics chip can run.
-function makeProgram(cornerCode, dotCode, attributes, uniforms) {
-  const program = gl.createProgram();
-  for (const [type, code] of [[gl.VERTEX_SHADER, cornerCode], [gl.FRAGMENT_SHADER, dotCode]]) {
+function setUpStudio() {
+  // Turn the two little programs into one the graphics chip can run.
+  program = gl.createProgram();
+  for (const [type, code] of [[gl.VERTEX_SHADER, MOVE_CORNERS], [gl.FRAGMENT_SHADER, COLOUR_DOTS]]) {
     const shader = gl.createShader(type);
     gl.shaderSource(shader, code);
     gl.compileShader(shader);
@@ -1396,18 +1635,12 @@ function makeProgram(cornerCode, dotCode, attributes, uniforms) {
     }
     gl.attachShader(program, shader);
   }
-  attributes.forEach((name, i) => gl.bindAttribLocation(program, i, name));
+  ["aPlace", "aFacing", "aColour", "aFeel"].forEach((name, i) => gl.bindAttribLocation(program, i, name));
   gl.linkProgram(program);
-  const spots = {};
-  for (const name of uniforms) spots[name] = gl.getUniformLocation(program, name);
-  return { program, spots };
-}
-
-function setUpStudio() {
-  setUpSlime();
-  ({ program, spots } = makeProgram(MOVE_CORNERS, COLOUR_DOTS, ["aPlace", "aFacing", "aColour", "aFeel"],
-    ["uScreen", "uAt", "uTurn", "uSquash", "uHole", "uPuff", "uDeep", "uDents", "uKind", "uFade",
-     "uCut", "uSize", "uFront", "uShine", "uSolid", "uWax", "uMask", "uNoise"]));
+  for (const name of ["uScreen", "uAt", "uTurn", "uSquash", "uHole", "uPuff", "uDeep", "uDents", "uKind", "uFade",
+                      "uCut", "uSize", "uFront", "uShine", "uSolid", "uWax", "uMask", "uNoise"]) {
+    spots[name] = gl.getUniformLocation(program, name);
+  }
   gl.useProgram(program);
   for (let i = 0; i < 4; i++) gl.enableVertexAttribArray(i);
   gl.enable(gl.BLEND);
@@ -1515,7 +1748,7 @@ function drawShadow(x, y, wide, tall, strength) {
 }
 
 function drawSquishy(squishy, at, fade = 1, waxed = false) {
-  const { side, up, out } = arrows(at);
+  const { side, up, out } = arrows(at, squishy.lean);
   const list = a => [a.x * at.size, a.y * at.size, a.z * at.size];
   // Two soft shadows: a wide faint one, and a small darker one close up
   const s = Math.max(0, at.squash), spread = at.size * (at.shade ?? 1);
@@ -1543,7 +1776,6 @@ function drawEverything() {
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   if (maskIsOld) drawMask();
   startPicture(w, h, frame.w, frame.h);
-  if (mode === "slimes") { drawSlime(slime, goo); return; }
   if (pose.visible > 0) {
     drawSquishy(chosen, pose, pose.visible, wax.squeezes < WAX_GONE.length - 1);
     if (wax.pour < POURED) drawStream(wax.pour / POURED);
@@ -1582,9 +1814,12 @@ canvas.addEventListener("webglcontextrestored", () => {
 const TILES = 24;
 const CRUMBS = 20;       // how many bits each tile breaks into
 
+// The edge of the whole squishy, seen from the front
+const wholeShape = squishy => squishy.outline ? { radius: squishy.outline } : squishy.layers[0];
+
 function freshWax(pour) {
   // Scatter the middles of the tiles, nicely spread out over the squishy.
-  const { radius, hole, y: offset = 0 } = chosen.layers[0];
+  const { radius, hole, y: offset = 0 } = wholeShape(chosen);
   const middles = [];
   while (middles.length < TILES) {
     let best = null, bestGap = -1;
@@ -1689,7 +1924,7 @@ function snapOff(tile, place, strength) {
 }
 
 function trimToSquishy([x, y]) {
-  const { radius, hole, y: offset = 0 } = chosen.layers[0];
+  const { radius, hole, y: offset = 0 } = wholeShape(chosen);
   const r = Math.hypot(x, y - offset);
   let a = Math.atan2(y - offset, x);
   if (a < -Math.PI / 2) a += Math.PI * 2;
@@ -1872,879 +2107,7 @@ function shardShape(outline, far, thick) {
 }
 
 /* ============================================================
-   12. THE SLIME: HOW IT MOVES
-   The slime is a rope of 24 dots. One hand can hold the first dot and the
-   other hand the last. Every piece of rope has a length it wants to be, and
-   that length changes slowly, like real slime. There is no springiness:
-   each step only covers part of the way, so it can't bounce.
-   ============================================================ */
-const DOTS = 24, HALF = DOTS / 2, LAST = DOTS - 1;
-const THICK  = 700;     // how firmly the rope holds together
-const FALL   = 0.8;     // how fast it sinks, in palm-lengths a second
-const BLOB   = 0.78;    // size of the blob, in palm-lengths
-const TOO_FAR = 4.4;    // it starts to snap when your hands are this many palms apart
-const CIRCLES = 2;      // how many circles roll it into a ball
-const AMOUNT = 4 / 3 * Math.PI * BLOB ** 3;   // how much slime there is. This never changes.
-
-const SLIMES = [
-  { name: "Clear glossy", look: 0, colour: "#a9dfec" },
-  { name: "Butter",       look: 1, colour: "#f8e09a" },
-  { name: "Glitter",      look: 2, colour: "#a77be0" },
-  { name: "Cloud",        look: 3, colour: "#f1f3fc" }
-];
-let mode = "squishies";     // which tab is open
-let goo = SLIMES[0];        // the slime you picked
-let slime;                  // where it is and how it is moving
-let grips = [];             // your two hands, in slime mode
-
-const newGrips = () => [0, 1].map(() => ({
-  hand: null, points: null,   // the newest measurements, smoothed
-  exact: null,                // the newest finger points, not smoothed
-  seen: -1e9, since: 0,       // when we last saw it, and since when without a break
-  sure: false,                // is the tracker confident?
-  speed: 0,
-  on: false,                  // can we see it right now?
-  holding: false, ease: 0,    // is it holding the slime, and how settled is that?
-  front: 0                    // how much its fingers are drawn in front
-}));
-
-function newSlime(x = frame.w / 2, y = view.top + (view.bottom - view.top) * 0.45, palm = 130) {
-  const list = n => new Float32Array(DOTS).fill(n);
-  return {
-    x: list(x).map((n, i) => n + (i / LAST - 0.5) * palm), y: list(y), r: list(palm * 0.5),
-    palm,               // size of your palm, in dots of the video
-    ends: [{ x: x - palm / 2, y }, { x: x + palm / 2, y }],
-    grip: [0, 0],       // how firmly each end is held, 0 to 1
-    long: [0.6, 0.6],   // how long each half wants to be, in palms
-    press: [0, 0],      // how squashed each end is by a fist
-    rested: [9, 9],     // seconds since that fist let go
-    flat: 0, flatRest: 9,   // pressed between two palms
-    scale: 1, volume: 0,    // keeps the amount of slime the same
-    side: 1,            // which way it lies when it rests on the floor
-    neck: 1,            // 0 = the middle has worn right through
-    link: 1,            // 0 = the two halves are separate
-    broken: false,
-    droop: 0,           // grows while you hold still
-    ball: 0, rolled: false, turn: 0, spin: 0, way: null, lead: null, still: 0,
-    drips: [], nextDrip: 2,
-    length: 0, stretching: 0, squeezing: 0,
-    fresh: true, fade: 0,
-    // Glitter and bubbles each stay beside one spot of the rope.
-    glitter: Array.from({ length: 170 }, () => ({
-      t: Math.random() < 0.4 ? Math.round(Math.random()) : Math.random(),     // extra at the thick ends
-      a: random(0, 6.28), out: Math.sqrt(Math.random()) * 0.93,
-      size: random(0.016, 0.042), phase: random(0, 6.28), tint: Math.floor(Math.random() * 4)
-    })),
-    bubbles: Array.from({ length: 9 }, newBubble)
-  };
-}
-const newBubble = () => ({
-  t: random(0.02, 0.98), a: random(0, 6.28), out: Math.sqrt(Math.random()) * 0.7,
-  size: random(0.03, 0.075), grown: Math.random(), wait: 0
-});
-
-const between = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-
-// Work out which hand is which. "scores" say how confident the tracker is.
-function gripHands(found, scores, gap, now) {
-  const s = slime;
-  let seen = found.map((points, n) => {
-    const exact = points.map(p => ({ x: p.x * frame.w, y: p.y * frame.h }));
-    const middle = [0, 5, 9, 13, 17].reduce((sum, i) =>
-      ({ x: sum.x + exact[i].x / 5, y: sum.y + exact[i].y / 5 }), { x: 0, y: 0 });
-    return { points, exact, ...middle, palm: between(exact[9], exact[0]), score: scores[n] ?? 0 };
-  });
-  // Sometimes the tracker finds the same hand twice: every point matches.
-  if (seen.length === 2) {
-    const [a, b] = seen;
-    const same = a.exact.reduce((sum, p, i) => sum + between(p, b.exact[i]) / 21, 0);
-    if (same < Math.max(a.palm, b.palm) * 0.35) seen = [a.score >= b.score ? a : b];
-  }
-  // A hand we saw a moment ago keeps its end. Otherwise it takes the nearest end.
-  const far = (spot, i) => {
-    if (!spot) return 0;
-    const grip = grips[i], end = i ? LAST : 0;
-    if (grip.hand && now - grip.seen < 1000) return between(spot, grip.hand) + (grip.on ? 0 : s.palm * 0.4);
-    return between(spot, { x: s.x[end], y: s.y[end] }) + s.palm * (grips[1 - i].on ? 0 : 0.4);
-  };
-  if (far(seen[0], 0) + far(seen[1], 1) > far(seen[0], 1) + far(seen[1], 0)) seen = [seen[1], seen[0]];
-
-  grips.forEach((grip, i) => {
-    const spot = seen[i];
-    if (!spot) return;
-    const lost = now - grip.seen > 250;
-    if (lost) grip.points = null;                       // it was gone, so start afresh
-    // A new hand, or one that seems to leap, isn't trusted at first.
-    if (lost || !grip.exact || between(spot.exact[9], grip.exact[9]) > spot.palm) grip.since = now;
-    grip.points = steadyPoints(spot.points, gap, grip.points);
-    const before = grip.hand;
-    grip.hand = measureHand(grip.points);
-    grip.speed = lost || !before ? 9 : between(grip.hand, before) / spot.palm / Math.max(gap, 0.01);
-    grip.exact = spot.exact;
-    grip.seen = now;
-    grip.score = spot.score;
-  });
-  countCircles(gap, now);
-}
-
-// Fingers are only drawn in front of the slime when we are sure where they
-// are. If there is any doubt, you see solid slime.
-function surely(grip, other, now) {
-  if (!grip.on || !grip.exact || grip.score < 0.85) return false;
-  if (now - grip.seen > 120 || now - grip.since < 400 || grip.speed > 1.5) return false;
-  const palm = between(grip.exact[9], grip.exact[0]);
-  // Two hands close together are easily mixed up.
-  if (other.hand && now - other.seen < 2500 && between(grip.hand, other.hand) < palm * 1.6) return false;
-  return grip.exact.every(p => between(p, grip.hand) < palm * 1.5);     // a fist is compact
-}
-
-// Going round and round? Add up how far the direction has turned.
-function countCircles(gap, now) {
-  const s = slime;
-  const fresh = grips.map(g => g.hand && g.seen === now);
-  if (!fresh[0] && !fresh[1]) { s.lead = null; return; }
-  const a = grips[0].hand, b = grips[1].hand;
-  const kind = fresh[0] && fresh[1] ? 2 : fresh[0] ? 0 : 1;
-  const lead = kind === 2 ? { x: a.x - b.x, y: a.y - b.y } : kind === 0 ? { x: a.x, y: a.y } : { x: -b.x, y: -b.y };
-  if (s.lead && s.lead.kind === kind) {
-    const vx = (lead.x - s.lead.x) / s.palm / Math.max(gap, 0.01), vy = (lead.y - s.lead.y) / s.palm / Math.max(gap, 0.01);
-    s.vx = blend(s.vx ?? 0, vx, 0.6);
-    s.vy = blend(s.vy ?? 0, vy, 0.6);
-    if (Math.hypot(s.vx, s.vy) > 0.8) {
-      const way = Math.atan2(s.vy, s.vx);
-      if (s.way !== null) {
-        const change = Math.atan2(Math.sin(way - s.way), Math.cos(way - s.way));
-        if (Math.abs(change) < 1.9) s.turn += change;       // a sudden about-turn isn't a circle
-      }
-      s.way = way;
-      s.still = 0;
-    }
-  }
-  s.lead = { ...lead, kind };
-}
-
-function moveSlime(seconds, now) {
-  // Several small steps look the same on fast and slow devices.
-  const s = slime;
-  const steps = Math.max(1, Math.ceil(seconds * 40));
-  for (let i = 0; i < steps; i++) stepSlime(s, seconds / steps, now);
-  moveBubbles(seconds);
-  playGoo(s.stretching, s.squeezing, s.ball * Math.min(1, Math.abs(s.turn) / 6) * (s.still < 0.3 ? 1 : 0));
-}
-
-// Each end of the slime follows its hand.
-function followHands(s, seconds, now) {
-  const sizes = [];
-  grips.forEach((grip, i) => {
-    const end = s.ends[i], dot = i ? LAST : 0;
-    grip.on = !!grip.hand && now - grip.seen < 250;
-    if (grip.on) {
-      const { hand } = grip;
-      sizes.push(hand.size);
-      if (!grip.holding) {
-        // You can pick it up if you reach it. Resting slime needs you to come close.
-        const from = s.broken && i ? HALF : 0, to = s.broken && !i ? HALF : DOTS;
-        let near = 1e9;
-        for (let k = from; k < to; k++) near = Math.min(near, between(hand, { x: s.x[k], y: s.y[k] }) - s.r[k]);
-        const reach = s.fresh ? 1e9 : grips[1 - i].holding || now - Math.max(s.lostAt ?? 0, 0) < 2500 ? 3.5 : 1.5;
-        if (near > reach * s.palm) return;
-        grip.holding = true;
-        grip.ease = s.grip[i];
-        if (s.grip[i] < 0.05) Object.assign(end, { x: s.x[dot], y: s.y[dot] });
-      }
-      if (grip.away) { grip.away = false; grip.ease = Math.min(grip.ease, 0); }
-      s.lostAt = now;
-      // Move gently at first, then keep up with the hand.
-      grip.ease = Math.min(1, grip.ease + seconds / 0.8);
-      const step = 1 - Math.exp(-blend(3, 18, grip.ease ** 2) * seconds);
-      const gapX = hand.x - end.x, gapY = hand.y - end.y, far = Math.hypot(gapX, gapY) || 1;
-      const go = Math.min(far * step, blend(3, 18, grip.ease ** 2) * s.palm * seconds) / far;
-      end.x += gapX * go;
-      end.y += gapY * go;
-      s.grip[i] = Math.min(1, s.grip[i] + seconds * 2.5);
-    } else if (grip.holding) {
-      // Lost it. Stay exactly there for a second, then slowly let go.
-      grip.away = true;
-      if (now - grip.seen > 1000) s.grip[i] = Math.max(0, s.grip[i] - seconds / 1.4);
-      if (s.grip[i] === 0) grip.holding = false;
-    } else s.grip[i] = 0;
-  });
-  // The slime is as big as your palms say, but its size only drifts slowly.
-  if (sizes.length) {
-    const palm = sizes.reduce((a, b) => a + b) / sizes.length;
-    if (s.fresh) resizeRope(s, palm / s.palm);
-    else resizeRope(s, clamp(blend(1, palm / s.palm, 1 - Math.exp(-1.2 * seconds)), 1 - 0.2 * seconds, 1 + 0.2 * seconds));
-    if (grips[0].holding || grips[1].holding) s.fresh = false;
-  }
-}
-function resizeRope(s, by) {
-  s.palm *= by;
-  for (let i = 0; i < DOTS; i++) s.r[i] *= by;
-}
-
-function stepSlime(s, seconds, now) {
-  followHands(s, seconds, now);
-  const part = quickness => 1 - Math.exp(-quickness * seconds);
-  const S = s.palm, G = s.grip;
-  s.fade = Math.min(1, s.fade + seconds * 3);
-  const held = G.map(g => g > 0.3), both = held[0] && held[1];
-  const apart = both ? between(s.ends[0], s.ends[1]) / S : 0;
-  const speed = Math.max(...grips.map(g => g.on ? Math.min(g.speed, 5) : 0));
-  const fists = grips.map((g, i) => g.on && g.holding ? smooth(0.35, 0.9, g.hand.closed) : 0);
-
-  // ---- Rolling it into a ball ----
-  s.still += seconds;
-  if (s.still > 0.6) s.turn *= Math.exp(-seconds / 0.4);
-  const parting = apart > 2.7, squeezed = Math.max(...fists) > 0.4;
-  if (!both || parting || squeezed) { s.rolled = false; s.turn = 0; }
-  else if (apart < 2.3 && Math.abs(s.turn) > CIRCLES * 2 * Math.PI * 0.95) s.rolled = true;
-  s.ball = clamp(s.ball + seconds * (s.rolled ? 0.4 : -2.8), 0, 1);     // slowly in, quickly out
-  const ball = s.ball * s.ball * (3 - 2 * s.ball);
-  if (s.still < 0.3) s.spin += Math.sign(s.turn) * ball * 2.5 * seconds;
-
-  // Holding still lets it droop, and moving gathers it up again.
-  s.droop = clamp(s.droop + seconds * (speed < 0.45 && !s.rolled ? 0.16 : -0.4), 0, 1);
-
-  // ---- Snapping, and melting back together ----
-  if (!s.broken) {
-    s.neck = clamp(s.neck + seconds * (apart > TOO_FAR ? -0.6 : 0.7), 0, 1);
-    if (s.neck === 0) { s.broken = true; s.link = 0; playSnap(); }
-  } else {
-    let touching = both && apart < 2.7;
-    for (let i = 0; i < HALF && !touching; i++) for (let k = HALF; k < DOTS; k++) {
-      if (Math.hypot(s.x[i] - s.x[k], s.y[i] - s.y[k]) < (s.r[i] + s.r[k]) * 0.8) { touching = true; break; }
-    }
-    s.link = clamp(s.link + seconds * (touching ? 0.9 : -1), 0, 1);
-    if (s.link === 1) { s.broken = false; s.neck = 0.6; }
-  }
-
-  // ---- Being pressed. Dents stay for a moment, then fill in slowly ----
-  s.squeezing = 0;
-  fists.forEach((fist, i) => {
-    const old = s.press[i];
-    if (fist > old - 0.03) s.rested[i] = 0; else s.rested[i] += seconds;
-    if (fist > old) s.press[i] = blend(old, fist, part(4));
-    else if (s.rested[i] > 0.6) s.press[i] = blend(old, fist, part(0.9));
-    s.squeezing = Math.max(s.squeezing, (s.press[i] - old) / Math.max(seconds, 0.001));
-  });
-  const flat = both ? smooth(1.35, 0.6, apart) * (1 - ball) : 0;
-  if (flat > s.flat - 0.03) s.flatRest = 0; else s.flatRest += seconds;
-  if (flat > s.flat) s.flat = blend(s.flat, flat, part(3));
-  else if (s.flatRest > 0.4 || apart > 1.6) s.flat = blend(s.flat, flat, part(1.2));
-
-  // ---- How long does each half want to be? ----
-  const wide = (view.right - view.left) / S;
-  [0, 1].forEach(i => {
-    let goal;
-    if (s.broken) goal = held[i] ? 0.55 + 0.75 * s.droop : Math.min(1.3, wide * 0.36);
-    else if (both) goal = Math.max(0.6, apart * (1.04 + 0.12 * s.droop)) / 2;
-    else if (held[0] || held[1]) goal = 0.6 + 0.5 * s.droop;
-    else goal = s.fresh ? 0.6 : Math.min(1.55, wide * 0.36);        // it spreads out when it rests
-    goal = blend(goal, 0.03, ball);
-    s.long[i] = blend(s.long[i], goal, part(goal > s.long[i] ? (both ? 6 : 0.9) : both ? 5 : 1.8));
-  });
-
-  // ---- Move every dot ----
-  // A ball sits between your hands instead of in them.
-  const middle = { x: (s.ends[0].x + s.ends[1].x) / 2, y: (s.ends[0].y + s.ends[1].y) / 2 };
-  const goals = s.ends.map(e => ({ x: blend(e.x, middle.x, ball), y: blend(e.y, middle.y, ball) }));
-  const drop = s.fresh ? 0 : FALL * S * (1 - 0.9 * ball) * seconds;
-  pullRope(s, goals, drop, seconds);
-
-  // ---- How thick is it at each dot? ----
-  const before = s.length;
-  const none = !held[0] && !held[1];
-  // Hanging from one end: fat in the hand, then thinner, then a heavy tip
-  const hanging = (u, long) => blend(1, 1.12 - 0.5 * smooth(0, 0.7, u) + 0.28 * smooth(0.55, 0.95, u), smooth(0.5, 1.8, long));
-  const mound = u => 1 - 0.35 * (2 * u - 1) ** 2;
-  if (s.broken) {
-    s.length = thickness(s, 0, HALF, 0.5, held[0] ? hanging : mound, part)
-             + thickness(s, HALF, DOTS, 0.5, held[1] ? (u, l) => hanging(1 - u, l) : mound, part);
-  } else if (none) s.length = thickness(s, 0, DOTS, 1, mound, part);
-  else if (!both) s.length = thickness(s, 0, DOTS, 1, held[0] ? hanging : (u, l) => hanging(1 - u, l), part);
-  else s.length = thickness(s, 0, DOTS, 1, (u, long) => {
-    const m = Math.abs(2 * u - 1);
-    const heavy = 0.2 * s.droop * Math.exp(-((m / 0.3) ** 2));        // it gathers at the lowest part
-    return blend(1, 0.5 + heavy + 0.85 * m ** 2, smooth(1.5, 4, long)) * (1 - (1 - s.neck) * Math.exp(-((m / 0.32) ** 2)));
-  }, part);
-  s.stretching = blend(s.stretching, (s.length - before) / S / Math.max(seconds, 0.001), part(10));
-
-  moveDrips(s, seconds, held);
-
-  // The fingers appear softly, and vanish at once when we aren't sure.
-  grips.forEach((grip, i) => {
-    const show = surely(grip, grips[1 - i], now) && fists[i] > 0.6;
-    grip.front = clamp(grip.front + seconds * (show ? 3 : -12), 0, 1);
-  });
-}
-
-// A longer piece of rope has to be thinner, because the amount stays the same.
-function thickness(s, from, to, share, shape, part) {
-  const S = s.palm, along = [0];
-  let long = 0;
-  for (let i = from + 1; i < to; i++) along.push(long += Math.hypot(s.x[i] - s.x[i - 1], s.y[i] - s.y[i - 1]));
-  const amount = AMOUNT * S ** 3 * share / Math.PI;
-  let low = 0, high = S;                           // guess, then halve the gap
-  for (let k = 0; k < 14; k++) {
-    const r = (low + high) / 2;
-    if (r * r * long + 4 / 3 * r ** 3 > amount) high = r; else low = r;
-  }
-  for (let i = from; i < to; i++) {
-    const goal = Math.max(low * shape(along[i - from] / (long || 1), long / S), S * 0.012);
-    s.r[i] = blend(s.r[i], goal, part(12));
-  }
-  return long;
-}
-
-// Work out where all the dots go next, in one go. (This is called a
-// "tridiagonal solve". It can't overshoot, however slow the computer is.)
-const ropeC = new Float64Array(DOTS), ropeX = new Float64Array(DOTS), ropeY = new Float64Array(DOTS);
-const wantX = new Float64Array(DOTS), wantY = new Float64Array(DOTS);
-function pullRope(s, goals, drop, seconds) {
-  const S = s.palm, floor = i => view.bottom - s.r[i] * 0.55;
-  const tilt = (s.x[LAST] - s.x[0]) / S;
-  if (Math.abs(tilt) > 0.3) s.side = Math.sign(tilt);
-  // Each piece of rope wants to keep its direction and be the right length.
-  for (let i = 0; i < LAST; i++) {
-    const dx = s.x[i + 1] - s.x[i], dy = s.y[i + 1] - s.y[i], far = Math.hypot(dx, dy);
-    const down = smooth(0.35, 0, (floor(i) + floor(i + 1) - s.y[i] - s.y[i + 1]) / 2 / S)
-      * (1 - s.grip[0]) * (1 - s.grip[1]);              // on the floor, it lies down sideways
-    const turn = Math.min(1, 0.15 * down + (far < S * 0.002 ? 1 : 0));
-    let ux = blend(dx / (far || 1), s.side, turn), uy = blend(dy / (far || 1), 0, turn);
-    const one = Math.hypot(ux, uy) || 1;
-    const long = i === HALF - 1 && s.broken ? 0.02 * S : s.long[i < HALF - 1 || i === HALF - 1 ? 0 : 1] * S / (HALF - 0.5);
-    wantX[i] = ux / one * long;
-    wantY[i] = uy / one * long;
-  }
-  const firm = i => i < 0 || i === LAST ? 0 : THICK * seconds * (i === HALF - 1 ? s.link ** 4 : 1);
-  for (let i = 0; i < DOTS; i++) {
-    const end = i === 0 ? 0 : i === LAST ? 1 : -1;
-    const hold = end < 0 ? 0 : 360 * s.grip[end] ** 2 * seconds;
-    const back = firm(i - 1), on = firm(i);
-    const x = s.x[i] + (hold ? hold * goals[end].x : 0) + (i ? back * wantX[i - 1] : 0) - (on ? on * wantX[i] : 0);
-    const y = s.y[i] + (hold ? hold * goals[end].y : 0) + (i ? back * wantY[i - 1] : 0) - (on ? on * wantY[i] : 0) + drop;
-    const all = 1 + back + on + hold - (i ? back * ropeC[i - 1] : 0);
-    ropeC[i] = on / all;
-    ropeX[i] = (x + (i ? back * ropeX[i - 1] : 0)) / all;
-    ropeY[i] = (y + (i ? back * ropeY[i - 1] : 0)) / all;
-  }
-  const soft = 1 - Math.exp(-8 * seconds);
-  for (let i = LAST; i >= 0; i--) {
-    s.x[i] = ropeX[i] + (i < LAST ? ropeC[i] * s.x[i + 1] : 0);
-    s.y[i] = ropeY[i] + (i < LAST ? ropeC[i] * s.y[i + 1] : 0);
-  }
-  // Slime can't leave the part of the video that you can see.
-  for (let i = 0; i < DOTS; i++) {
-    const free = 1 - Math.max(s.grip[0] * (s.broken && i >= HALF ? 0 : 1), s.grip[1] * (s.broken && i < HALF ? 0 : 1));
-    const edge = Math.min(s.r[i], (view.right - view.left) / 3);
-    s.y[i] = blend(s.y[i], Math.min(s.y[i], floor(i)), Math.max(soft, free));
-    s.x[i] = blend(s.x[i], clamp(s.x[i], view.left + edge, view.right - edge), soft * free);
-  }
-}
-
-// Hold still for long enough, and drips slowly grow. They never let go: they
-// soak back in later, so the amount of slime stays the same.
-function moveDrips(s, seconds, held) {
-  const S = s.palm;
-  s.nextDrip -= seconds * smooth(0.45, 0.8, s.droop) * (held[0] || held[1] ? 1 : 0);
-  if (s.nextDrip < 0 && s.drips.length < 2) {
-    s.nextDrip = random(2.5, 4.5);
-    const tips = s.broken ? [HALF - 1, HALF] : held[0] && held[1] ? [Math.round(random(8, 15))] : [held[0] ? LAST : 0];
-    const dot = tips[Math.floor(Math.random() * tips.length)];
-    if (!s.drips.some(d => Math.abs(d.dot - dot) < 5)) s.drips.push({ dot, side: random(-0.25, 0.25), long: 0, r: random(0.09, 0.13), max: random(0.7, 1.2), back: false });
-  }
-  for (const d of s.drips) {
-    const top = { x: s.x[d.dot] + d.side * s.r[d.dot], y: s.y[d.dot] + s.r[d.dot] * 0.5 };
-    if (d.long > d.max * 0.97 || s.droop < 0.3 || s.ball > 0 || (!held[0] && !held[1])) d.back = true;
-    d.long += seconds * (d.back ? -0.5 : 0.35 * (1.05 - d.long / d.max));
-    d.top = top;
-    d.x = d.x === undefined ? top.x : blend(d.x, top.x, 1 - Math.exp(-4 * seconds));        // the tip lags behind
-    d.y = Math.min(top.y + d.long * S, view.bottom);
-  }
-  s.drips = s.drips.filter(d => d.long > 0 || !d.back);
-}
-
-function moveBubbles(seconds) {
-  const s = slime;
-  const busy = Math.max(0, Math.abs(s.stretching) - 0.4) * 0.25 + s.squeezing * 0.45 + s.ball * 0.25;
-  for (const b of s.bubbles) {
-    if (b.wait > 0) { b.wait -= seconds; continue; }
-    b.grown = Math.min(1, b.grown + seconds * 0.35);
-    if (b.grown > 0.7 && Math.random() < busy * seconds) {     // pop!
-      playPop(b.size);
-      Object.assign(b, newBubble(), { grown: 0, wait: random(0.6, 2.5) });
-    }
-  }
-}
-
-function slimeHint(now) {
-  const s = slime, seen = grips.filter(g => g.on);
-  if (!seen.length) {
-    return now - Math.max(lastHandTime, grips[0].seen, grips[1].seen) > 900
-      ? "I can't see your hands. Hold them up to the camera, in good light." : message.textContent;
-  }
-  if (!grips[0].holding && !grips[1].holding) return "Reach down to your slime to pick it up.";
-  if (seen.length === 1) return "Use both hands to stretch it";
-  if (s.broken) return s.link > 0 ? "Melting back together..." : "It snapped! Bring your hands together to melt it back.";
-  if (s.ball > 0.35) return "You rolled it into a ball! Pull it apart when you're ready.";
-  if (s.press[0] > 0.4 || s.press[1] > 0.4) return "Squish! Now open your hand and watch it fill back in.";
-  return "Pull your hands apart slowly, make a fist, or roll it in circles.";
-}
-
-/* ============================================================
-   13. THE SLIME: HOW IT IS DRAWN
-   The slime is made of many soft, round hills, side by side along the rope.
-   We lay a grid of small squares over it and add up all the hills at each
-   corner. They melt into one smooth shape, with no gaps or creases. The
-   graphics chip then turns that into one glossy, rounded surface.
-   ============================================================ */
-const SLIME_CORNERS = `
-  precision highp float;
-  attribute vec4 aFlat;                 // where it is, and which way it slopes
-  attribute vec3 aBody;                 // thickness, flatness, distance to a finger
-  uniform vec2 uScreen;
-  varying vec2 vSpot, vSlope;
-  varying vec3 vBody;
-  void main() {
-    vSpot = aFlat.xy;
-    vSlope = aFlat.zw;
-    vBody = aBody;
-    gl_Position = vec4(aFlat.x / uScreen.x * 2.0 - 1.0, 1.0 - aFlat.y / uScreen.y * 2.0, 0.0, 1.0);
-  }`;
-
-const SLIME_DOTS = `
-  ${LIGHTING}
-  uniform int uLook;                    // 0 clear, 1 butter, 2 glitter, 3 cloud
-  uniform vec3 uTint;
-  uniform vec2 uScreen, uMiddle;
-  uniform float uFade, uPalm, uSpin, uSee;
-  uniform vec3 uDents[2];               // where your fists press: x, y, how hard
-  uniform sampler2D uVideo;
-  varying vec2 vSpot, vSlope;
-  varying vec3 vBody;
-
-  // One big, soft light. No thin strips, so there are no thin lines.
-  vec3 softbox(vec3 r) {
-    vec2 p = (r.xy / max(0.25, -r.z) - vec2(0.95, -1.05)) / vec2(0.62, 0.70);
-    return vec3(1.0, 0.985, 0.97) * smoothstep(1.0, 0.25, length(p)) * smoothstep(0.05, -0.25, r.z) * 1.25
-         + vec3(0.30, 0.26, 0.27) * smoothstep(0.4, -0.9, r.y);
-  }
-
-  void main() {
-    // A pattern that travels and turns with the slime
-    vec2 t = (vSpot - uMiddle) / uPalm;
-    t = vec2(t.x * cos(uSpin) + t.y * sin(uSpin), t.y * cos(uSpin) - t.x * sin(uSpin));
-    float far = length(vSlope);         // how far from the middle of the slime
-    float fat = sign(vBody.x) * sqrt(max(abs(vBody.x), 1.0));
-    float gone = far - fat;             // below 0 = inside the slime
-    fat = max(fat, 1.0);
-    float soft = 1.3;
-    vec4 puff = vec4(0.5);
-    if (uLook == 3) {                   // fluffy edges
-      puff = noise(vec3(t * 3.6, 0.0)) * 0.68 + noise(vec3(t * 8.5, 3.0)) * 0.32;
-      gone += (puff.a - 0.5) * min(uPalm * 0.22, fat * 0.7);
-      soft = min(uPalm * 0.06, fat * 0.35);
-    }
-    float a = smoothstep(soft, -soft, gone);
-    a *= smoothstep(-1.5, 1.5, vBody.z);                       // your fingers are in front
-    if (a <= 0.003) discard;
-
-    // Round it off: flat in the middle, steep at the edge
-    float q = clamp(1.0 + gone / fat, 0.0, 0.995);
-    float high = fat * sqrt(1.0 - q * q), dent = 0.0;
-    vec2 slope = vSlope * min(1.0, q * fat / max(far, 0.001)), dip = vec2(0.0);
-    for (int i = 0; i < 2; i++) {       // a soft hollow where each fist pressed
-      vec2 d = (vSpot - uDents[i].xy) / uPalm;
-      float e = uDents[i].z * 0.5 * exp(-dot(d, d) / 0.12);
-      dent += e;
-      dip -= 2.0 * d / 0.12 * e / uPalm;
-    }
-    dent = min(dent, 0.8);
-    vec3 n = normalize(vec3(slope * (1.0 - dent) + high * high * dip, -max(high, 0.5) * vBody.y));
-    vec3 ripple = noise(vec3(t * 1.3, 0.0)).rgb - 0.5;
-    n = normalize(n + ripple * 0.07);
-    float shade = 0.62 + 0.38 * smoothstep(0.0, uPalm * 0.13, vBody.z);    // darker beside fingers
-
-    vec3 light = normalize(KEY);
-    float d = dot(n, light), edgeOn = pow(1.0 + n.z, 2.2);
-    float thick = (1.0 - q * q) * clamp(fat / uPalm / vBody.y * 1.6, 0.0, 1.0) * (1.0 - dent);
-    vec3 r = vec3(-2.0 * n.z * n.xy, 1.0 - 2.0 * n.z * n.z);
-    vec3 shine = softbox(r);
-    // A second, tiny, sharp highlight makes it look wet.
-    float wet = pow(max(0.0, dot(n, normalize(light + vec3(0.0, 0.0, -1.0)))), 140.0);
-
-    if (uLook == 1 || uLook == 3) {
-      // ---- butter: matte and soft.   cloud: fluffy ----
-      bool cloud = uLook == 3;
-      if (cloud) {
-        vec3 fine = noise(vec3(t * 40.0, 0.0)).rgb - 0.5;
-        n = normalize(n + (puff.rgb - 0.5) * 1.25 + fine * 0.12);
-        d = dot(n, light);
-      }
-      float lit = clamp((d + 0.45) / 1.45, 0.0, 1.0);
-      vec3 c = uTint * (room(n) * (cloud ? 1.12 : 0.92) + vec3(1.0, 0.97, 0.92) * lit * lit * (cloud ? 0.50 : 0.62)) * shade;
-      c += uTint * uTint * 0.12 * smoothstep(-0.4, 0.3, d) * (1.0 - smoothstep(0.1, 0.8, d));
-      if (cloud) c += vec3(0.10, 0.11, 0.15) * edgeOn;
-      else c += (shine * 0.09 + pow(max(0.0, dot(n, normalize(light + vec3(0.0, 0.0, -1.0)))), 14.0) * 0.16) * shade;
-      gl_FragColor = vec4(finish(c), 1.0) * a * uFade;
-      return;
-    }
-
-    // ---- clear and glitter: you can see through them ----
-    // Slime bends light, so look at a different part of the video behind it.
-    vec2 bent = (vSpot - n.xy * fat * (0.35 + 0.75 * q)) / uScreen;
-    vec3 behind = texture2D(uVideo, bent).rgb;
-    vec3 tint = pow(uTint, vec3(1.0 / 2.2));
-    bool glitter = uLook == 2;
-    vec3 c = mix(vec3(0.99, 0.93, 0.94), behind * 1.06 + 0.02, uSee);
-    c *= mix(vec3(1.0), tint, glitter ? 0.55 + 0.4 * thick : 0.45 + 0.45 * thick);
-    if (glitter) {
-      float lit = clamp((d + 0.5) / 1.5, 0.0, 1.0);
-      c = mix(c, finish(uTint * (room(n) * 0.7 + lit * lit * 0.95)), 0.30 + 0.42 * thick);
-    }
-    // Light gathers on the far side, like in a glass marble.
-    c += tint * pow(clamp(dot(n.xy, -light.xy) * 1.15, 0.0, 1.0), 3.0) * (glitter ? 0.30 : 0.16);
-    c *= (1.0 - 0.36 * smoothstep(0.80, 1.0, q)) * mix(1.0, shade, 0.7);
-    c += pow(clamp(shine * (0.42 + 0.6 * edgeOn), 0.0, 1.0), vec3(1.0 / 1.4)) * 0.9 + wet * 0.8;
-    float solid = mix(glitter ? 0.86 : clamp(0.55 + 0.3 * q * q + shine.r, 0.0, 1.0), 1.0, uSee);
-    gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0) * a * solid * uFade;
-  }`;
-
-// Glitter flakes and bubbles are single square dots, given a shape here.
-const SPECK_CORNERS = `
-  precision highp float;
-  attribute vec4 aFlat;                 // where, how big, and how bright
-  attribute vec3 aBody;                 // colour (or "bubble" if below 0)
-  uniform vec2 uScreen;
-  uniform float uDetail;
-  varying vec4 vLook;
-  void main() {
-    vLook = vec4(aBody, aFlat.w);
-    gl_PointSize = max(1.5, aFlat.z * uDetail);
-    gl_Position = vec4(aFlat.x / uScreen.x * 2.0 - 1.0, 1.0 - aFlat.y / uScreen.y * 2.0, 0.0, 1.0);
-  }`;
-const SPECK_DOTS = `
-  precision highp float;
-  uniform float uFade;
-  varying vec4 vLook;
-  void main() {
-    vec2 p = gl_PointCoord * 2.0 - 1.0;
-    float far = length(p);
-    if (vLook.x < 0.0) {                // a bubble: a thin ring with two glints
-      float ring = smoothstep(1.0, 0.86, far) * smoothstep(0.55, 0.95, far);
-      float glint = smoothstep(0.30, 0.08, length(p - vec2(0.36, -0.42)));
-      float glow = smoothstep(0.55, 0.0, length(p - vec2(-0.30, 0.42))) * 0.35 * step(far, 0.92);
-      float white = clamp(ring * (0.30 + 0.35 * step(0.0, p.x - p.y)) + glint * 0.95 + glow, 0.0, 1.0) * vLook.w;
-      float dark = smoothstep(1.0, 0.8, far) * 0.07 * vLook.w;
-      gl_FragColor = vec4(vec3(white), white + dark * (1.0 - white)) * uFade;
-      return;
-    }
-    vec2 h = abs(p);                    // glitter: a tiny hexagon
-    float inside = smoothstep(0.92, 0.72, max(h.x * 0.87 + h.y * 0.5, h.y));
-    gl_FragColor = vec4(mix(vLook.rgb, vec3(1.0), vLook.w * vLook.w * 0.8), 1.0) * inside * (0.35 + 0.65 * vLook.w) * uFade;
-  }`;
-
-let slimeChip, speckChip, slimeCorners, slimeSquares, speckCorners, videoPicture;
-let videoIsReady = false;
-
-function setUpSlime() {
-  const names = ["aFlat", "aBody"];
-  slimeChip = makeProgram(SLIME_CORNERS, SLIME_DOTS, names,
-    ["uScreen", "uLook", "uTint", "uMiddle", "uFade", "uPalm", "uSpin", "uSee", "uDents", "uVideo", "uNoise"]);
-  speckChip = makeProgram(SPECK_CORNERS, SPECK_DOTS, names, ["uScreen", "uDetail", "uFade"]);
-  gl.useProgram(slimeChip.program);
-  gl.uniform1i(slimeChip.spots.uNoise, 1);
-  gl.uniform1i(slimeChip.spots.uVideo, 2);
-  slimeCorners = gl.createBuffer();
-  slimeSquares = gl.createBuffer();
-  speckCorners = gl.createBuffer();
-
-  // See-through slime needs to know what is behind it, so it gets a copy of
-  // the video picture. That copy only goes to your own graphics chip.
-  gl.activeTexture(gl.TEXTURE2);
-  videoPicture = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, videoPicture);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array(3));
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.activeTexture(gl.TEXTURE0);
-  videoIsReady = false;
-}
-
-function copyVideo() {
-  if (goo.look !== 0 && goo.look !== 2 || !gl || gl.isContextLost()) return;
-  gl.activeTexture(gl.TEXTURE2);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
-  gl.activeTexture(gl.TEXTURE0);
-  videoIsReady = true;
-}
-
-// The whole slime as a list of soft spots, close together along the rope.
-// Each spot is [x, y, radius, flatness, weight].
-const SOFT = 0.1;      // how softly spots melt together
-function slimeSpots(s) {
-  const S = s.palm, spots = [], full = S * Math.sqrt(Math.PI * SOFT);
-  const add = (x, y, r, flat, weight) => { if (weight > 0) spots.push([x, y, r, flat, weight]); };
-  // How flat? Fists flatten their own end. Two palms flatten all of it.
-  const flatAt = i => 1 + 0.5 * s.flat
-    + 0.3 * s.press[0] * Math.exp(-((i / 5) ** 2)) + 0.3 * s.press[1] * Math.exp(-(((LAST - i) / 5) ** 2));
-  const rope = (from, to) => {
-    for (let i = from; i < to - 1; i++) {
-      // A smooth curve through the dots, with extra spots where it is stretched
-      const a = Math.max(from, i - 1), d = Math.min(to - 1, i + 2);
-      const n = clamp(Math.ceil(Math.hypot(s.x[i + 1] - s.x[i], s.y[i + 1] - s.y[i]) / S / 0.14), 1, 8);
-      const curve = (list, t) => 0.5 * (2 * list[i] + (list[i + 1] - list[a]) * t
-        + (2 * list[a] - 5 * list[i] + 4 * list[i + 1] - list[d]) * t * t
-        + (3 * list[i] - list[a] - 3 * list[i + 1] + list[d]) * t * t * t);
-      let x = s.x[i], y = s.y[i];
-      for (let k = 1; k <= n; k++) {
-        const x2 = curve(s.x, k / n), y2 = curve(s.y, k / n), t = (k - 0.5) / n;
-        const r = blend(s.r[i], s.r[i + 1], t) * s.scale, flat = flatAt(i + t);
-        add((x + x2) / 2, (y + y2) / 2, r * flat, flat, Math.hypot(x2 - x, y2 - y) / full);
-        x = x2; y = y2;
-      }
-    }
-    for (const i of [from, to - 1]) add(s.x[i], s.y[i], s.r[i] * s.scale * flatAt(i), flatAt(i), 0.5);   // round ends
-  };
-  if (s.broken) { rope(0, HALF); rope(HALF, DOTS); } else rope(0, DOTS);
-
-  // A fist pushes the slime out into soft, round bulges all around it.
-  s.press.forEach((press, k) => {
-    if (press < 0.02) return;
-    const i = k ? LAST : 0, flat = flatAt(i);
-    [0.4, 1.7, 2.9, 4.6].forEach((angle, n) => {
-      const out = S * (0.2 + 0.22 * press) * [1, 0.88, 1.05, 0.95][n];
-      add(s.x[i] + Math.cos(angle + k * 0.7) * out, s.y[i] + Math.sin(angle + k * 0.7) * out,
-          S * 0.42 * press * [1, 1.08, 0.94, 1.04][n] * s.scale, flat, press);
-    });
-  });
-  for (const d of s.drips) {
-    if (d.x === undefined || d.long <= 0) continue;
-    const r = d.r * S * Math.min(1, d.long * 3), n = Math.max(2, Math.ceil(d.long / 0.1));
-    for (let k = 0; k < n; k++) {
-      const t = (k + 0.5) / n;
-      add(blend(d.top.x, d.x, t * t), blend(d.top.y, d.y, t), r * blend(0.75, 0.42, Math.min(1, t * 2)), 1, d.long / n * S / full);
-    }
-    add(d.x, d.y, r, 1, 1);
-  }
-  return spots;
-}
-
-// The fingers of a closed fist, which cover the slime. Only used when the
-// tracker is sure where they are, and only with its newest points.
-function fingersInFront() {
-  const limbs = [];
-  for (const grip of grips) {
-    if (grip.front <= 0 || !grip.exact) continue;
-    const p = grip.exact, r = between(p[9], p[0]) * 0.085 * grip.front;
-    for (const [a, b, c, d] of [[5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20], [2, 3, 4, 4]]) {
-      limbs.push([p[a].x, p[a].y, r, p[b].x, p[b].y, r], [p[b].x, p[b].y, r, p[c].x, p[c].y, r], [p[c].x, p[c].y, r, p[d].x, p[d].y, r]);
-    }
-  }
-  return limbs;
-}
-
-// The grid. "ensure" makes the lists bigger when needed.
-let grid = { cells: 0 };
-function ensure(cells) {
-  if (grid.cells >= cells) return;
-  const list = () => new Float64Array(cells);
-  grid = { cells, sum: list(), sx: list(), sy: list(), flat: list(), finger: list(), index: new Int32Array(cells), row: new Float64Array(4096) };
-}
-
-function layGrid(spots, fingers, palm, width, height) {
-  const cell = clamp(palm / 30, 3, 12), T = SOFT * palm * palm;
-  const reach = r => Math.sqrt(r * r + 9 * T);
-  // Only cover the part of the picture that has slime in it.
-  let x1 = 1e9, y1 = 1e9, x2 = -1e9, y2 = -1e9;
-  for (const [x, y, r] of spots) {
-    const far = reach(r);
-    x1 = Math.min(x1, x - far); x2 = Math.max(x2, x + far);
-    y1 = Math.min(y1, y - far); y2 = Math.max(y2, y + far);
-  }
-  const room = palm * 1.5;
-  const cut = x1 < -room || y1 < -room || x2 > width + room || y2 > height + room;
-  const left = Math.floor(Math.max(x1, -room) / cell), top = Math.floor(Math.max(y1, -room) / cell);
-  const columns = Math.max(2, Math.ceil(Math.min(x2, width + room) / cell) - left + 1);
-  const rows = Math.max(2, Math.ceil(Math.min(y2, height + room) / cell) - top + 1);
-  const cells = columns * rows;
-  ensure(cells);
-  const { sum, sx, sy, flat, finger, index, row } = grid;
-  for (const list of [sum, sx, sy, flat]) list.fill(0, 0, cells);
-  finger.fill(palm * 0.2, 0, cells);
-  index.fill(-1, 0, cells);
-
-  // Every spot adds a soft hill. Adding hills together can't leave a crease.
-  for (const [x, y, r, f, weight] of spots) {
-    const far = reach(r), px = x / cell - left, py = y / cell - top, n = far / cell;
-    const i1 = Math.max(0, Math.ceil(px - n)), i2 = Math.min(columns - 1, Math.floor(px + n));
-    const j1 = Math.max(0, Math.ceil(py - n)), j2 = Math.min(rows - 1, Math.floor(py + n));
-    for (let i = i1; i <= i2; i++) row[i] = Math.exp(-(((i - px) * cell) ** 2) / T);
-    const high = weight * Math.exp(r * r / T);
-    for (let j = j1; j <= j2; j++) {
-      const dy = (j - py) * cell, line = high * Math.exp(-dy * dy / T);
-      for (let i = i1, at = j * columns + i1; i <= i2; i++, at++) {
-        const w = line * row[i];
-        sum[at] += w; sx[at] += w * (i - px) * cell; sy[at] += w * dy; flat[at] += w * f;
-      }
-    }
-  }
-  for (const [ax, ay, r, bx, by] of fingers) {
-    const dx = bx - ax, dy = by - ay, long = dx * dx + dy * dy || 1e-6, wide = r + palm * 0.2;
-    const i1 = Math.max(0, Math.ceil((Math.min(ax, bx) - wide) / cell - left)), i2 = Math.min(columns - 1, Math.floor((Math.max(ax, bx) + wide) / cell - left));
-    const j1 = Math.max(0, Math.ceil((Math.min(ay, by) - wide) / cell - top)), j2 = Math.min(rows - 1, Math.floor((Math.max(ay, by) + wide) / cell - top));
-    for (let j = j1; j <= j2; j++) for (let i = i1; i <= i2; i++) {
-      const px = (i + left) * cell - ax, py = (j + top) * cell - ay, t = clamp((px * dx + py * dy) / long, 0, 1), at = j * columns + i;
-      finger[at] = Math.min(finger[at], Math.hypot(px - dx * t, py - dy * t) - r);
-    }
-  }
-
-  // For each corner: which way it slopes, and how thick the slime is there.
-  const corners = [], triangles = [];
-  let volume = 0;
-  // Below 0 is inside the slime.
-  const edge = at => {
-    if (!(sum[at] > 0)) return 1e6;
-    const g = Math.hypot(sx[at], sy[at]) / sum[at], h = T * Math.log(sum[at]) + g * g;
-    return g - Math.sign(h) * Math.sqrt(Math.abs(h));
-  };
-  const corner = at => {
-    if (index[at] < 0) {
-      index[at] = corners.length / 7;
-      const w = sum[at], gx = sx[at] / w, gy = sy[at] / w, i = at % columns;
-      corners.push((i + left) * cell, ((at - i) / columns + top) * cell, gx, gy, T * Math.log(w) + gx * gx + gy * gy, (flat[at] / w) ** 2, finger[at]);
-    }
-    return index[at];
-  };
-  for (let j = 0; j < rows; j++) for (let i = 0; i < columns; i++) {
-    const at = j * columns + i, w = sum[at];
-    if (w > 1) volume += 2 * Math.sqrt(T * Math.log(w)) / (flat[at] / w) ** 2 * cell * cell;
-    if (i === columns - 1 || j === rows - 1) continue;
-    const b = at + 1, c = at + columns, d = c + 1;
-    if (!(w > 0 && sum[b] > 0 && sum[c] > 0 && sum[d] > 0)) continue;
-    if (Math.min(edge(at), edge(b), edge(c), edge(d)) > Math.max(cell * 1.6, palm * 0.17)) continue;     // nothing to draw here
-    triangles.push(corner(at), corner(b), corner(c), corner(b), corner(d), corner(c));
-  }
-  // Is this spot outside the slime, or behind a finger?
-  const covered = (x, y) => {
-    const i = Math.round(x / cell - left), j = Math.round(y / cell - top);
-    if (i < 0 || j < 0 || i >= columns || j >= rows) return true;
-    return finger[j * columns + i] < 2 || edge(j * columns + i) > -2;
-  };
-  return { corners, triangles, covered, volume: cut ? 0 : volume / palm ** 3 };
-}
-
-const GLITTER = [[1, 0.86, 0.55], [1, 0.62, 0.86], [0.72, 0.85, 1], [0.95, 0.9, 1]];
-
-function drawSlime(s, look, width = frame.w, height = frame.h, sharp = detail) {
-  if (s.fade <= 0) return;
-  const S = s.palm;
-  // Soft shadows, a little below and behind
-  for (let i = 0; i < DOTS; i += 3) {
-    const r = s.r[i];
-    if (r > S * 0.1) drawShadow(s.x[i] - r * 0.1, s.y[i] + r * 0.3, r * 1.45, r * 1.4, 0.075 * s.fade);
-  }
-  const live = s === slime && !!stream, fingers = live ? fingersInFront() : [];
-  let shape = layGrid(slimeSpots(s), fingers, S, width, height);
-  // Measured too much or too little slime? Correct it before drawing.
-  for (let i = 0; live && i < 2 && shape.volume && Math.abs(shape.volume / AMOUNT - 1) > 0.015; i++) {
-    s.scale = clamp(s.scale * (AMOUNT / shape.volume) ** 0.4, 0.5, 1.6);
-    shape = layGrid(slimeSpots(s), fingers, S, width, height);
-  }
-  const { corners, triangles, covered, volume } = shape;
-  s.volume = volume;
-  gl.disable(gl.DEPTH_TEST);
-
-  const { program: chip, spots: at } = slimeChip;
-  gl.useProgram(chip);
-  gl.uniform2f(at.uScreen, width, height);
-  gl.uniform1i(at.uLook, look.look);
-  gl.uniform3fv(at.uTint, colour(look.colour));
-  const mid = s.broken ? 0 : HALF;
-  gl.uniform2f(at.uMiddle, s.x[mid], s.y[mid]);
-  gl.uniform1f(at.uFade, s.fade);
-  gl.uniform1f(at.uPalm, S);
-  gl.uniform1f(at.uSpin, s.spin);
-  gl.uniform3fv(at.uDents, [s.x[0], s.y[0], s.press[0], s.x[LAST], s.y[LAST], s.press[1]]);
-  gl.uniform1f(at.uSee, videoIsReady && stream && s === slime ? 1 : 0);
-  gl.bindBuffer(gl.ARRAY_BUFFER, slimeCorners);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(corners), gl.STREAM_DRAW);
-  gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 28, 0);
-  gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, 16);
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, slimeSquares);
-  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(triangles), gl.STREAM_DRAW);
-  gl.drawElements(gl.TRIANGLES, triangles.length, gl.UNSIGNED_SHORT, 0);
-
-  // ---- Glitter and bubbles ----
-  const specks = [];
-  const place = (t, a, out) => {        // a spot inside the rope that moves along with it
-    let i = Math.min(DOTS - 2, Math.floor(t * (DOTS - 1)));
-    if (s.broken && i === HALF - 1) i--;
-    const f = clamp(t * (DOTS - 1) - i, 0, 1), r = blend(s.r[i], s.r[i + 1], f) * out * s.scale;
-    return { x: blend(s.x[i], s.x[i + 1], f) + Math.cos(a + s.spin) * r, y: blend(s.y[i], s.y[i + 1], f) + Math.sin(a + s.spin) * r, r: blend(s.r[i], s.r[i + 1], f) };
-  };
-  if (look.look === 2) for (const g of s.glitter) {
-    const { x, y } = place(g.t, g.a, g.out);
-    if (covered(x, y)) continue;
-    // Each flake flashes when it is tilted towards the light.
-    const flash = Math.max(0, Math.sin(g.phase + x * 0.035 + y * 0.028 + s.spin * 3)) ** 6;
-    specks.push(x, y, g.size * S * 2 * (0.75 + 0.5 * flash), 0.25 + 0.75 * flash, ...GLITTER[g.tint]);
-  }
-  const plain = look.look === 1 || look.look === 3 ? 0.5 : 1;
-  for (const b of s.bubbles) {
-    const { x, y, r } = place(b.t, b.a, b.out);
-    const wide = Math.min(b.size * S, r * 0.4) * b.grown;
-    if (b.wait > 0 || wide < 2 || covered(x, y)) continue;
-    specks.push(x, y, wide * 2, plain, -1, 0, 0);
-  }
-  if (specks.length) {
-    const { program: chip, spots: at } = speckChip;
-    gl.useProgram(chip);
-    gl.uniform2f(at.uScreen, width, height);
-    gl.uniform1f(at.uDetail, sharp);
-    gl.uniform1f(at.uFade, s.fade);
-    gl.bindBuffer(gl.ARRAY_BUFFER, speckCorners);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(specks), gl.STREAM_DRAW);
-    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 28, 0);
-    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, 16);
-    gl.drawArrays(gl.POINTS, 0, specks.length / 7);
-  }
-  gl.enable(gl.DEPTH_TEST);
-  gl.useProgram(program);
-}
-
-// The small pictures in the panel, and the slime you see before you press
-// Start: a blob pulled gently between two places.
-function poseSlime(s, width, height, palm, wide, seconds) {
-  s.palm = palm;
-  s.fade = 1;
-  s.fresh = false;
-  s.grip = [1, 1];
-  const goals = [-1, 1].map(way => ({ x: width / 2 + way * wide, y: height * 0.4 }));
-  s.long = [0, 1].map(() => wide / palm * 1.2);
-  pullRope(s, goals, FALL * palm * seconds, seconds);
-  const part = 1 - Math.exp(-3 * seconds);
-  for (let i = 0; i < DOTS; i++) {
-    const m = Math.abs(2 * i / LAST - 1);
-    s.r[i] = blend(s.r[i], palm * (0.32 + 0.25 * m ** 2.2), part);
-  }
-}
-
-function drawSmallSlime(look, page) {
-  const w = canvas.width = page.width, h = canvas.height = page.height;
-  startPicture(w, h);
-  const s = newSlime(w / 2, h * 0.4, 60);
-  for (let i = 0; i < 60; i++) poseSlime(s, w, h, 112, 82, 0.1);
-  for (const b of s.bubbles) b.grown = 1;
-  for (const g of s.glitter) g.size *= 1.3;
-  s.drips = [{ x: w / 2 + 8, y: h * 0.86, top: { x: w / 2 + 6, y: h * 0.62 }, r: 0.1, long: 1, neck: 1, back: false }];
-  drawSlime(s, look, w, h, 1);
-  page.getContext("2d").drawImage(canvas, 0, 0);
-}
-
-/* ============================================================
-   14. THE SOUNDS
+   12. THE SOUNDS
    There are no sound files. Everything is made from "white noise"
    (random numbers) and low notes, shaped by filters. Random settings
    each time mean that no two cracks sound the same.
@@ -2753,10 +2116,12 @@ let audio = null;      // the browser's sound maker
 let volume, noise, foam;
 let muted = false;
 
-// Browsers only allow sound after a click, so Start calls this.
 function wakeSound() {
   try {
-    if (!audio) setUpSound(new AudioContext());
+    if (!audio) {
+      setUpSound(new AudioContext());
+      audio.addEventListener("statechange", showSound);
+    }
     audio.resume().catch(() => {});
   } catch (error) {
     console.error(error);   // no sound here, but the toy still works
@@ -2883,64 +2248,42 @@ function quietFoam() {
   foam.loud.gain.setTargetAtTime(0, audio.currentTime, 0.03);
 }
 
-// Slime: slow, wet and sticky. "stretch" is how fast it is getting longer,
-// "squeeze" is how fast it is oozing, and "roll" is how fast it is rolling.
-function playGoo(stretch, squeeze, roll) {
-  if (!audio || muted) return;
-  const now = audio.currentTime;
-  const pull = clamp(Math.abs(stretch) * 0.35, 0, 1), press = clamp(squeeze * 0.6, 0, 1);
-  const most = Math.max(pull, press, roll * 0.6);
-  const loudness = most < 0.05 ? 0 : (press > pull ? 0.12 + 0.4 * press : 0.04 + 0.22 * most) * random(0.35, 1);
-  const { gain } = foam.loud;
-  gain.cancelScheduledValues(now);
-  gain.setTargetAtTime(loudness, now, 0.03);
-  gain.setTargetAtTime(0, now + 0.2, 0.08);
-  // Squeezing is deep and squelchy. Stretching is higher, like something peeling.
-  foam.filter.frequency.setTargetAtTime(press > pull ? random(220, 560) : random(500, 1000), now, 0.05);
-
-  // Lots of tiny wet clicks, as sticky slime lets go
-  if (loudness && now > foam.nextPop) {
-    foam.nextPop = now + random(0.025, 0.12) / (0.4 + most);
-    if (press > pull) thump(now, random(0.04, 0.09), random(150, 380), random(0.12, 0.3) * (0.4 + press));
-    else burst(now, random(0.006, 0.02), random(700, 2400), random(4, 10), random(0.2, 0.8) * (0.3 + most));
-  }
-}
-
-// A bubble: a short note that slides quickly upwards. Big bubbles are deeper.
-function playPop(wide, loudness = 0.3) {
-  if (!audio || muted) return;
-  const now = audio.currentTime + 0.003, pitch = 22 / Math.max(wide, 0.025) * random(0.85, 1.2);
-  const note = audio.createOscillator();
-  note.frequency.setValueAtTime(pitch, now);
-  note.frequency.exponentialRampToValueAtTime(pitch * 2.6, now + 0.05);
-  const loud = audio.createGain();
-  loud.gain.setValueAtTime(0.0005, now);
-  loud.gain.exponentialRampToValueAtTime(loudness * random(0.6, 1), now + 0.006);
-  loud.gain.exponentialRampToValueAtTime(0.0005, now + 0.07);
-  note.connect(loud).connect(foam.out);
-  note.start(now);
-  note.stop(now + 0.08);
-  burst(now + 0.045, 0.008, random(1800, 3200), 2, loudness * 0.9);
-}
-
-// The rope gives way: a soft, sticky "plup"
-function playSnap() {
+// A soft, round "pop" for when the squishy appears in your hand
+function playPop() {
   if (!audio || muted) return;
   const now = audio.currentTime + 0.003;
-  thump(now, 0.12, random(210, 270), 0.35);
-  playPop(0.07, 0.35);
-  for (let i = 0; i < 6; i++) burst(now + random(0, 0.16), random(0.01, 0.03), random(500, 1700), random(3, 8), random(0.4, 0.9));
+  const note = audio.createOscillator();
+  note.frequency.setValueAtTime(random(230, 270), now);
+  note.frequency.exponentialRampToValueAtTime(random(560, 640), now + 0.06);
+  const loud = audio.createGain();
+  loud.gain.setValueAtTime(0.0005, now);
+  loud.gain.exponentialRampToValueAtTime(0.35, now + 0.01);
+  loud.gain.exponentialRampToValueAtTime(0.0005, now + 0.11);
+  note.connect(loud).connect(foam.out);
+  note.start(now);
+  note.stop(now + 0.12);
 }
 
-find("mute").addEventListener("click", () => {
+// Browsers block sound until your first tap or click, anywhere on the page.
+const soundIsOn = () => audio?.state === "running";
+function showSound() {
+  soundButton.textContent = !soundIsOn() ? "Tap for sound" : muted ? "Unmute sound" : "Mute sound";
+}
+for (const kind of ["click", "keydown"]) {
+  document.addEventListener(kind, event => {
+    if (!soundIsOn() && event.target !== soundButton) wakeSound();
+  });
+}
+soundButton.addEventListener("click", () => {
+  if (!soundIsOn()) { wakeSound(); return; }       // the first tap only turns it on
   muted = !muted;
   // Every sound goes through "volume", so this silences all of them at once.
-  if (audio) volume.gain.value = muted ? 0 : LOUDNESS;
-  find("mute").textContent = muted ? "Unmute sound" : "Mute sound";
+  volume.gain.value = muted ? 0 : LOUDNESS;
+  showSound();
 });
 
 /* ============================================================
-   15. THE PANEL
+   13. THE PANEL
    ============================================================ */
 function choose(squishy) {
   chosen = squishy;
@@ -2959,26 +2302,6 @@ function newWax() {
   rest();                                        // or run a little loop, just for the pouring
 }
 
-// Bring back a fresh blob.
-let settling = 0;        // seconds until the slime is still (camera off)
-function freshSlime(still = calm.matches) {
-  const seen = grips.filter(g => g.on);
-  for (const grip of grips) { grip.holding = false; grip.front = 0; }
-  if (stream) {
-    // A new blob appears between your hands, or floats until it sees one.
-    if (!seen.length) { slime = newSlime(); return; }
-    const x = seen.reduce((sum, g) => sum + g.hand.x, 0) / seen.length;
-    const y = seen.reduce((sum, g) => sum + g.hand.y, 0) / seen.length;
-    slime = newSlime(x, y, seen[0].hand.size);
-    return;
-  }
-  slime = newSlime(frame.w / 2, frame.h * 0.4, 235);
-  if (still) {
-    for (let i = 0; i < 80; i++) poseSlime(slime, frame.w, frame.h, 235, 215, 0.1);
-    if (mode === "slimes") drawEverything();
-  } else { settling = 3; if (mode === "slimes") rest(); }
-}
-
 // While the camera is off, nothing is drawn unless something is moving.
 function rest() {
   if (resting) return;
@@ -2992,91 +2315,46 @@ function restingFrame(now) {
   if (stream) { resting = false; return; }
   const seconds = clamp((now - lastFrameTime) / 1000, 0, 0.2);
   lastFrameTime = now;
-  if (mode === "slimes") {
-    settling = Math.max(0, settling - seconds);
-    poseSlime(slime, frame.w, frame.h, 235, 215, seconds);
-  } else pourWax(seconds);
+  pourWax(seconds);
   drawEverything();
-  if (mode === "slimes" ? settling > 0 : wax.pour < 1) requestAnimationFrame(restingFrame);
+  if (wax.pour < 1) requestAnimationFrame(restingFrame);
   else resting = false;
 }
 
-find("reset").addEventListener("click", () => mode === "slimes" ? freshSlime() : newWax());
-
-function chooseSlime(look) {
-  goo = look;
-  canvas.setAttribute("aria-label", `${look.name} slime that stretches between your hands`);
-  quietFoam();
-  freshSlime();
-}
-
-// The two tabs
-const tabs = ["squishies", "slimes"].map(name => find(`${name}-tab`));
-function openTab(name) {
-  if (mode === name) return;
-  mode = name;
-  for (const tab of tabs) {
-    const open = tab.id === `${name}-tab`;
-    tab.setAttribute("aria-selected", open);
-    tab.tabIndex = open ? 0 : -1;                 // the arrow keys move between tabs
-  }
-  find("choices").hidden = name !== "squishies";
-  find("slimes").hidden = name !== "slimes";
-  find("panel-title").textContent = name === "slimes" ? "Pick your slime" : "Pick your squishy";
-  hand = steady = null;
-  grips = newGrips();
-  shards = [];
-  pose.visible = stream ? 0 : 1;
-  lastHandTime = performance.now();
-  if (stream) say(name === "slimes" ? "Hold up both hands, close together." : "Hold up your open hand.");
-  else say(name === "slimes" ? "Press Start, then hold up both hands." : "Press Start, then hold up your open hand.");
-  if (name === "slimes") chooseSlime(goo); else choose(chosen);
-  countHands();
-}
-tabs.forEach((tab, i) => {
-  tab.addEventListener("click", () => openTab(tab.id.replace("-tab", "")));
-  tab.addEventListener("keydown", event => {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-    tabs[1 - i].focus();
-    tabs[1 - i].click();
-  });
-});
+find("reset").addEventListener("click", newWax);
 
 if (gl) setUpStudio();
 
-// One card in the panel, with a number, a small picture and a name
-function addCard(list, group, item, i, pick, drawPicture) {
+// One card for each squishy, with a number, a small picture and its name
+SQUISHIES.forEach((squishy, i) => {
   const label = document.createElement("label");
   const radio = document.createElement("input");
   radio.type = "radio";
-  radio.name = group;
+  radio.name = "squishy";
   radio.autocomplete = "off";
   radio.checked = i === 0;
-  radio.addEventListener("change", () => pick(item));
+  radio.addEventListener("change", () => choose(squishy));
 
   const number = document.createElement("span");
   number.className = "number";
-  number.textContent = `0${i + 1}`;
+  number.textContent = String(i + 1).padStart(2, "0");
   number.ariaHidden = "true";
 
   const picture = document.createElement("canvas");
   picture.width = 320;
   picture.height = 260;
-  if (gl) drawPicture(item, picture);
+  if (gl) drawSmallPicture(squishy, picture);
 
-  label.append(radio, number, picture, item.name);
-  find(list).append(label);
-}
-SQUISHIES.forEach((squishy, i) => addCard("choices", "squishy", squishy, i, choose, drawSmallPicture));
-SLIMES.forEach((look, i) => addCard("slimes", "slime", look, i, chooseSlime, drawSmallSlime));
+  label.append(radio, number, picture, squishy.name);
+  find("choices").append(label);
+});
 
 // Show the first squishy before the camera starts.
 restInMiddle();
-grips = newGrips();
-freshSlime(true);
 choose(SQUISHIES[0]);
-if (!gl) {
-  button.disabled = true;
+if (gl) start();
+else {
+  cameraButton.hidden = true;
   say("This browser can't draw 3D pictures. Try an up-to-date Chrome, Edge, Firefox or Safari.");
 }
 </script>
